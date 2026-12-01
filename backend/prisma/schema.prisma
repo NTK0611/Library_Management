@@ -18,20 +18,6 @@ enum Role {
   MANAGER
 }
 
-enum CopyStatus {
-  AVAILABLE
-  BORROWED
-  RESERVED
-  LOST
-  DAMAGED
-}
-
-enum ConditionStatus {
-  GOOD
-  DAMAGED
-  LOST
-}
-
 enum UserStatus {
   ACTIVE
   LOCKED
@@ -66,7 +52,6 @@ enum FineReason {
 
 enum ReservationStatus {
   PENDING
-  READY
   READY
   FULFILLED
   CANCELLED
