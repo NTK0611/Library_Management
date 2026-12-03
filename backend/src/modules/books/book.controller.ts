@@ -1,4 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
+import { AppError } from '../../common/errors/app-error';
+import { ErrorCode } from '../../common/errors/error-code';
+import prisma from '../../config/prisma';
 import * as bookService from './book.service';
 
 function queryString(value: unknown): string | undefined {
@@ -62,6 +65,23 @@ export async function deleteBook(req: Request, res: Response, next: NextFunction
   try {
     await bookService.deleteBook(routeId(req));
     res.json({ message: 'Book deleted successfully' });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function coverUpload(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    if (!req.file) {
+      throw new AppError(400, ErrorCode.VALIDATION_ERROR, 'No file uploaded');
+    }
+    await bookService.getById(routeId(req));
+    const coverImageUrl = `/uploads/covers/${req.file.filename}`;
+    await prisma.book.update({
+      where: { id: routeId(req) },
+      data: { coverImageUrl },
+    });
+    res.json({ coverImageUrl });
   } catch (error) {
     next(error);
   }
