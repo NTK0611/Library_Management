@@ -21,10 +21,22 @@ function routeId(req: Request): string {
 
 export async function getAll(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
+    const publishYearParam = queryString(req.query.publishYear);
+    const publishYear = publishYearParam ? Number.parseInt(publishYearParam, 10) : Number.NaN;
+    const sortByParam = queryString(req.query.sortBy);
+    const sortOrderParam = queryString(req.query.sortOrder);
     const result = await bookService.getAll({
       keyword: queryString(req.query.keyword),
       categoryId: queryString(req.query.categoryId),
       authorId: queryString(req.query.authorId),
+      publishYear: Number.isNaN(publishYear) ? undefined : publishYear,
+      availableOnly: req.query.availableOnly === 'true',
+      language: queryString(req.query.language),
+      sortBy:
+        sortByParam === 'title' || sortByParam === 'publishYear' || sortByParam === 'createdAt'
+          ? sortByParam
+          : undefined,
+      sortOrder: sortOrderParam === 'asc' || sortOrderParam === 'desc' ? sortOrderParam : undefined,
       page: positiveInteger(req.query.page, 1),
       limit: positiveInteger(req.query.limit, 12),
     });
