@@ -14,6 +14,11 @@ export type FindAllBooksParams = {
   keyword?: string;
   categoryId?: string;
   authorId?: string;
+  publishYear?: number;
+  availableOnly?: boolean;
+  language?: string;
+  sortBy?: 'title' | 'publishYear' | 'createdAt';
+  sortOrder?: 'asc' | 'desc';
   page: number;
   limit: number;
 };
@@ -46,14 +51,33 @@ export async function findAll(params: FindAllBooksParams) {
     ...(params.authorId
       ? { bookAuthors: { some: { authorId: params.authorId } } }
       : {}),
+    ...(params.publishYear
+      ? { publishYear: params.publishYear }
+      : {}),
+    ...(params.language
+      ? { language: { equals: params.language, mode: 'insensitive' } }
+      : {}),
+    ...(params.availableOnly === true
+      ? {
+          copies: {
+            some: {
+              isDeleted: false,
+              availabilityStatus: 'AVAILABLE',
+              conditionStatus: 'GOOD',
+            },
+          },
+        }
+      : {}),
   };
+  const sortField = params.sortBy ?? 'createdAt';
+  const sortDirection = params.sortOrder ?? 'desc';
   const [items, total] = await prisma.$transaction([
     prisma.book.findMany({
       where,
       include: bookInclude,
       skip: (params.page - 1) * params.limit,
       take: params.limit,
-      orderBy: { createdAt: 'desc' },
+      orderBy: { [sortField]: sortDirection },
     }),
     prisma.book.count({ where }),
   ]);
