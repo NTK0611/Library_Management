@@ -3,10 +3,47 @@
 -- ============================================================================
 
 -- 1. Dynamic Settings: thêm kiểu JSON và mở rộng cột value sang TEXT
+-- View v_overdue_details tham chiếu library_settings.value nên cần drop trước khi đổi kiểu cột rồi tạo lại
 ALTER TYPE "SettingValueType" ADD VALUE IF NOT EXISTS 'JSON';
+
+DROP VIEW IF EXISTS v_overdue_details;
 
 ALTER TABLE "library_settings"
   ALTER COLUMN "value" TYPE TEXT;
+
+CREATE OR REPLACE VIEW v_overdue_details AS
+SELECT
+  bd.borrow_detail_id,
+  bd.borrow_record_id,
+  br.borrow_date,
+  bd.due_date,
+  bd.renewal_count,
+  u.user_id AS borrower_id,
+  u.full_name AS borrower_name,
+  u.email AS borrower_email,
+  u.phone AS borrower_phone,
+  u.role AS borrower_role,
+  c.copy_id,
+  c.barcode,
+  b.book_id,
+  b.isbn,
+  b.title AS book_title,
+  GREATEST(1, FLOOR(EXTRACT(EPOCH FROM (NOW() - bd.due_date)) / 86400)::INT) AS overdue_days,
+  (
+    GREATEST(1, FLOOR(EXTRACT(EPOCH FROM (NOW() - bd.due_date)) / 86400)::INT)
+    * COALESCE(
+        (SELECT NULLIF(ls.value, '')::NUMERIC FROM library_settings ls WHERE ls.key = 'FINE_PER_DAY'),
+        5000
+      )
+  )::NUMERIC(10, 2) AS estimated_fine
+FROM borrow_details bd
+JOIN borrow_records br ON br.borrow_record_id = bd.borrow_record_id
+JOIN users u ON u.user_id = br.borrower_id
+JOIN book_copies c ON c.copy_id = bd.copy_id
+JOIN books b ON b.book_id = c.book_id
+WHERE bd.return_date IS NULL
+  AND bd.status IN ('BORROWED', 'OVERDUE')
+  AND bd.due_date < NOW();
 
 -- 2. Bổ sung cột Soft Delete cho users, categories, authors và deleted_by_id cho books, book_copies
 ALTER TABLE "users"
