@@ -15,9 +15,10 @@ const tokensFor = (user: { id: string; email: string; role: 'STUDENT' | 'LECTURE
 });
 
 export async function register(dto: RegisterDto) {
-  if (await findByEmail(dto.email)) throw new AppError(409, ErrorCode.CONFLICT, 'Email is already registered');
+  const normalizedEmail = dto.email.trim().toLowerCase();
+  if (await findByEmail(normalizedEmail)) throw new AppError(409, ErrorCode.CONFLICT, 'Email is already registered');
   const user = await createUser({
-    email: dto.email,
+    email: normalizedEmail,
     password: await bcrypt.hash(dto.password, 12),
     fullName: dto.fullName,
     phone: dto.phone,
@@ -28,7 +29,7 @@ export async function register(dto: RegisterDto) {
 
 export async function login(dto: LoginDto) {
   const user = await findByEmail(dto.email);
-  if (!user || !user.isActive || !(await bcrypt.compare(dto.password, user.password))) {
+  if (!user || user.isDeleted || !user.isActive || !(await bcrypt.compare(dto.password, user.password))) {
     throw new AppError(401, ErrorCode.UNAUTHORIZED, 'Invalid email or password');
   }
   return { user: publicUser(user), ...tokensFor(user) };
@@ -38,7 +39,7 @@ export async function refreshToken(token: string) {
   try {
     const payload = verifyRefreshToken(token);
     const user = await findByEmail(payload.email);
-    if (!user || !user.isActive) throw new Error('User unavailable');
+    if (!user || user.isDeleted || !user.isActive) throw new Error('User unavailable');
     return tokensFor(user);
   } catch {
     throw new AppError(401, ErrorCode.UNAUTHORIZED, 'Invalid or expired refresh token');

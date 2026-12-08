@@ -16,6 +16,9 @@ const USER_PUBLIC_SELECT = {
   role: true,
   status: true,
   isActive: true,
+  isDeleted: true,
+  deletedAt: true,
+  deletedById: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.UserSelect;
@@ -24,6 +27,7 @@ export type UserListQuery = {
   role?: Role;
   status?: UserStatus;
   keyword?: string;
+  includeDeleted?: boolean;
   page?: number;
   limit?: number;
 };
@@ -34,6 +38,7 @@ export const UserService = {
     const limit = Math.min(100, Math.max(1, Number(query.limit ?? 20)));
 
     const where: Prisma.UserWhereInput = {
+      ...(!query.includeDeleted && { isDeleted: false }),
       ...(query.role && { role: query.role }),
       ...(query.status && { status: query.status }),
       ...(query.keyword && {
@@ -83,8 +88,9 @@ export const UserService = {
   ) {
     const conflict = await prisma.user.findFirst({
       where: {
+        isDeleted: false,
         OR: [
-          { email: { equals: dto.email, mode: 'insensitive' } },
+          { email: { equals: dto.email.trim(), mode: 'insensitive' } },
           ...(dto.studentOrStaffCode ? [{ studentOrStaffCode: dto.studentOrStaffCode }] : []),
         ],
       },
@@ -125,7 +131,7 @@ export const UserService = {
       where: { id: userId },
       select: USER_PUBLIC_SELECT,
     });
-    if (!user) throw new AppError(404, ErrorCode.NOT_FOUND, 'User not found');
+    if (!user || user.isDeleted) throw new AppError(404, ErrorCode.NOT_FOUND, 'User not found');
     return user;
   },
 
@@ -142,7 +148,7 @@ export const UserService = {
     ipAddress?: string,
   ) {
     const existing = await prisma.user.findUnique({ where: { id: userId } });
-    if (!existing) throw new AppError(404, ErrorCode.NOT_FOUND, 'User not found');
+    if (!existing || existing.isDeleted) throw new AppError(404, ErrorCode.NOT_FOUND, 'User not found');
 
     let nextPasswordHash: string | undefined;
     if (dto.newPassword) {
@@ -186,7 +192,7 @@ export const UserService = {
     }
 
     const existing = await prisma.user.findUnique({ where: { id: targetUserId } });
-    if (!existing) throw new AppError(404, ErrorCode.NOT_FOUND, 'User not found');
+    if (!existing || existing.isDeleted) throw new AppError(404, ErrorCode.NOT_FOUND, 'User not found');
 
     const isActive = status === UserStatus.ACTIVE;
 
@@ -210,6 +216,53 @@ export const UserService = {
       );
 
       return updated;
+    });
+  },
+
+  async remove(targetUserId: string, actorUserId: string, ipAddress?: string) {
+    if (targetUserId === actorUserId) {
+      throw new AppError(400, ErrorCode.VALIDATION_ERROR, 'You cannot delete your own account');
+    }
+
+    const existing = await prisma.user.findUnique({ where: { id: targetUserId } });
+    if (!existing || existing.isDeleted) {
+      throw new AppError(404, ErrorCode.NOT_FOUND, 'User not found');
+    }
+
+    const [activeBorrows, unpaidFines] = await Promise.all([
+      prisma.borrowDetail.count({
+        where: { borrowRecord: { borrowerId: targetUserId }, returnDate: null },
+      }),
+      prisma.fine.count({
+        where: { userId: targetUserId, isPaid: false },
+      }),
+    ]);
+
+    if (activeBorrows > 0) {
+      throw new AppError(409, ErrorCode.CONFLICT, 'Cannot delete user with active unreturned borrows');
+    }
+    if (unpaidFines > 0) {
+      throw new AppError(409, ErrorCode.CONFLICT, 'Cannot delete user with unpaid fines');
+    }
+
+    return prisma.$transaction(async (tx) => {
+      const softDeleted = await tx.user.update({
+        where: { id: targetUserId },
+        data: {
+          isDeleted: true,
+          deletedAt: new Date(),
+          deletedById: actorUserId,
+          status: UserStatus.LOCKED,
+          isActive: false,
+        },
+      });
+
+      await AuditService.log(actorUserId, 'SOFT_DELETE_USER', 'USER', targetUserId, tx, {
+        details: { email: existing.email, role: existing.role },
+        ipAddress,
+      });
+
+      return { id: softDeleted.id, email: softDeleted.email, softDeleted: true };
     });
   },
 };

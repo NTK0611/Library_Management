@@ -19,3 +19,4 @@ usersRouter.get('/', requireRole(ROLES.MANAGER), controller.listUsers);
 usersRouter.get('/:id', requireRole(ROLES.MANAGER), controller.getUserById);
 usersRouter.post('/', requireRole(ROLES.MANAGER), validate(createUserSchema), controller.createUser);
 usersRouter.patch('/:id/status', requireRole(ROLES.MANAGER), validate(updateUserStatusSchema), controller.updateUserStatus);
+usersRouter.delete('/:id', requireRole(ROLES.MANAGER), controller.deleteUser);
