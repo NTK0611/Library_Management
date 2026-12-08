@@ -17,14 +17,17 @@ export const slugifyVietnamese = (input: string): string =>
 
 export const CategoryService = {
   async list(keyword?: string) {
-    const where: Prisma.CategoryWhereInput = keyword
-      ? {
-          OR: [
-            { name: { contains: keyword, mode: 'insensitive' } },
-            { slug: { contains: keyword, mode: 'insensitive' } },
-          ],
-        }
-      : {};
+    const where: Prisma.CategoryWhereInput = {
+      isDeleted: false,
+      ...(keyword
+        ? {
+            OR: [
+              { name: { contains: keyword, mode: 'insensitive' } },
+              { slug: { contains: keyword, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
 
     const categories = await prisma.category.findMany({
       where,
@@ -53,10 +56,16 @@ export const CategoryService = {
     const category = await prisma.category.findUnique({
       where: { id },
       include: {
-        _count: { select: { bookCategories: true } },
+        _count: {
+          select: {
+            bookCategories: { where: { book: { isDeleted: false } } },
+          },
+        },
       },
     });
-    if (!category) throw new AppError(404, ErrorCode.NOT_FOUND, 'Category not found');
+    if (!category || category.isDeleted) {
+      throw new AppError(404, ErrorCode.NOT_FOUND, 'Category not found');
+    }
     return {
       ...category,
       bookCount: category._count.bookCategories,
@@ -70,7 +79,10 @@ export const CategoryService = {
   ) {
     const slug = dto.slug ? slugifyVietnamese(dto.slug) : slugifyVietnamese(dto.name);
     const conflict = await prisma.category.findFirst({
-      where: { OR: [{ name: { equals: dto.name, mode: 'insensitive' } }, { slug }] },
+      where: {
+        isDeleted: false,
+        OR: [{ name: { equals: dto.name, mode: 'insensitive' } }, { slug }],
+      },
     });
     if (conflict) {
       throw new AppError(409, ErrorCode.CONFLICT, 'Category name or slug already exists');
@@ -95,7 +107,9 @@ export const CategoryService = {
     ipAddress?: string,
   ) {
     const existing = await prisma.category.findUnique({ where: { id } });
-    if (!existing) throw new AppError(404, ErrorCode.NOT_FOUND, 'Category not found');
+    if (!existing || existing.isDeleted) {
+      throw new AppError(404, ErrorCode.NOT_FOUND, 'Category not found');
+    }
 
     const nextSlug = dto.slug
       ? slugifyVietnamese(dto.slug)
@@ -107,6 +121,7 @@ export const CategoryService = {
       const conflict = await prisma.category.findFirst({
         where: {
           id: { not: id },
+          isDeleted: false,
           OR: [
             ...(dto.name ? [{ name: { equals: dto.name, mode: 'insensitive' as const } }] : []),
             ...(nextSlug ? [{ slug: nextSlug }] : []),
@@ -136,30 +151,39 @@ export const CategoryService = {
   },
 
   /**
-   * Kiểm tra bảng book_categories trước khi xóa — trả về 409 CONFLICT nếu vẫn còn sách liên kết
+   * Soft Delete thể loại — trả về 409 CONFLICT nếu vẫn còn đầu sách đang hoạt động liên kết
    */
   async remove(id: string, actorUserId: string, ipAddress?: string) {
     const existing = await prisma.category.findUnique({ where: { id } });
-    if (!existing) throw new AppError(404, ErrorCode.NOT_FOUND, 'Category not found');
+    if (!existing || existing.isDeleted) {
+      throw new AppError(404, ErrorCode.NOT_FOUND, 'Category not found');
+    }
 
     const linkedBooksCount = await prisma.bookCategory.count({
-      where: { categoryId: id },
+      where: { categoryId: id, book: { isDeleted: false } },
     });
     if (linkedBooksCount > 0) {
       throw new AppError(
         409,
         ErrorCode.CONFLICT,
-        `Cannot delete category "${existing.name}" because it is still linked to ${linkedBooksCount} book(s) in book_categories`,
+        `Cannot delete category "${existing.name}" because it is still linked to ${linkedBooksCount} active book(s)`,
       );
     }
 
     return prisma.$transaction(async (tx) => {
-      await tx.category.delete({ where: { id } });
-      await AuditService.log(actorUserId, 'DELETE_CATEGORY', 'CATEGORY', id, tx, {
-        details: { name: existing.name },
+      await tx.category.update({
+        where: { id },
+        data: {
+          isDeleted: true,
+          deletedAt: new Date(),
+          deletedById: actorUserId,
+        },
+      });
+      await AuditService.log(actorUserId, 'SOFT_DELETE_CATEGORY', 'CATEGORY', id, tx, {
+        details: { name: existing.name, slug: existing.slug },
         ipAddress,
       });
-      return { id, deleted: true };
+      return { id, deleted: true, softDeleted: true };
     });
   },
 };

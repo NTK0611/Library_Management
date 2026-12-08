@@ -75,7 +75,7 @@ export async function update(req: Request, res: Response, next: NextFunction): P
 
 export async function deleteBook(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    await bookService.deleteBook(routeId(req));
+    await bookService.deleteBook(routeId(req), req.user?.id);
     res.json({ message: 'Book deleted successfully' });
   } catch (error) {
     next(error);

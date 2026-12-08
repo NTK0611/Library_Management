@@ -66,8 +66,8 @@ export const CopyService = {
       include: {
         book: {
           include: {
-            bookCategories: { include: { category: true } },
-            bookAuthors: { include: { author: true } },
+            bookCategories: { where: { category: { isDeleted: false } }, include: { category: true } },
+            bookAuthors: { where: { author: { isDeleted: false } }, include: { author: true } },
           },
         },
       },
@@ -83,13 +83,13 @@ export const CopyService = {
    */
   async findByBarcode(code: string) {
     const barcode = code.trim();
-    const copy = await prisma.bookCopy.findUnique({
-      where: { barcode },
+    const copy = await prisma.bookCopy.findFirst({
+      where: { barcode, isDeleted: false },
       include: {
         book: {
           include: {
-            bookCategories: { include: { category: true } },
-            bookAuthors: { include: { author: true } },
+            bookCategories: { where: { category: { isDeleted: false } }, include: { category: true } },
+            bookAuthors: { where: { author: { isDeleted: false } }, include: { author: true } },
           },
         },
         borrowDetails: {
@@ -157,7 +157,9 @@ export const CopyService = {
       throw new AppError(404, ErrorCode.NOT_FOUND, 'Book not found');
     }
 
-    const existingBarcode = await prisma.bookCopy.findUnique({ where: { barcode: dto.barcode } });
+    const existingBarcode = await prisma.bookCopy.findFirst({
+      where: { barcode: dto.barcode, isDeleted: false },
+    });
     if (existingBarcode) {
       throw new AppError(409, ErrorCode.CONFLICT, `Barcode "${dto.barcode}" already exists`);
     }
@@ -262,7 +264,7 @@ export const CopyService = {
       if (hasHistory) {
         const softDeleted = await tx.bookCopy.update({
           where: { id },
-          data: { isDeleted: true, deletedAt: new Date() },
+          data: { isDeleted: true, deletedAt: new Date(), deletedById: actorUserId },
         });
         await AuditService.log(actorUserId, 'SOFT_DELETE_COPY', 'BOOK_COPY', id, tx, {
           details: { barcode: existing.barcode, mode: 'SOFT_DELETE' },
