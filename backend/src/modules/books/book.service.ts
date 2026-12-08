@@ -3,7 +3,9 @@ import { AppError } from '../../common/errors/app-error';
 import { ErrorCode } from '../../common/errors/error-code';
 import { CreateBookDto, UpdateBookDto } from './book.dto';
 import * as bookRepository from './book.repository';
-import { FindAllBooksParams } from './book.repository';
+import type { FindAllBooksParams } from './book.repository';
+
+export type { FindAllBooksParams } from './book.repository';
 
 export async function getAll(params: FindAllBooksParams) {
   return bookRepository.findAll(params);
