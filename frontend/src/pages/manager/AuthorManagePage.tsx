@@ -6,7 +6,7 @@ import type { Author } from '../../types'
 export default function AuthorManagePage(){
  const [rows,setRows]=useState<Author[]>([]);const [name,setName]=useState('');const [nationality,setNationality]=useState('');const [error,setError]=useState('')
  const load=async()=>{try{setRows(await authorApi.list())}catch{setError('Unable to load authors')}}
- useEffect(()=>{void load()},[])
+ useEffect(()=>{let active=true;authorApi.list().then(data=>{if(active)setRows(data)}).catch(()=>{if(active)setError('Unable to load authors')});return()=>{active=false}},[])
  const submit=async(e:FormEvent)=>{e.preventDefault();try{await authorApi.create({name,nationality});setName('');setNationality('');await load()}catch{setError('Unable to create author')}}
  const remove=async(id:string)=>{try{await authorApi.remove(id);await load()}catch{setError('Unable to delete author')}}
  return <Navbar><div className="page"><div className="page-head"><div><h1>Author Management</h1><p>Manage the library author catalog</p></div></div>{error&&<p className="error">{error}</p>}

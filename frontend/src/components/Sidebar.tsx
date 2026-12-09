@@ -1,9 +1,10 @@
 import { NavLink } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import type { Role } from '../types';
 
 const menu: { to: string; label: string; roles: Role[] }[] = [
   { to: '/books', label: 'Books', roles: ['STUDENT', 'LECTURER', 'LIBRARIAN', 'MANAGER'] },
+  { to: '/profile', label: 'My Profile', roles: ['STUDENT', 'LECTURER', 'LIBRARIAN', 'MANAGER'] },
   { to: '/my-borrows', label: 'My Borrows', roles: ['STUDENT', 'LECTURER'] },
   { to: '/my-reservations', label: 'My Reservations', roles: ['STUDENT', 'LECTURER'] },
   { to: '/my/fines', label: 'My Fines', roles: ['STUDENT', 'LECTURER'] },
@@ -15,6 +16,10 @@ const menu: { to: string; label: string; roles: Role[] }[] = [
   { to: '/manager/categories', label: 'Categories', roles: ['MANAGER'] },
   { to: '/manager/authors', label: 'Authors', roles: ['MANAGER'] },
   { to: '/manager/users', label: 'Users', roles: ['MANAGER'] },
+  { to: '/manager/import', label: 'Import Books', roles: ['MANAGER'] },
+  { to: '/manager/reports', label: 'Reports', roles: ['MANAGER'] },
+  { to: '/manager/settings', label: 'Settings', roles: ['MANAGER'] },
+  { to: '/manager/audit', label: 'Audit Log', roles: ['MANAGER'] },
 ];
 
 interface SidebarProps {

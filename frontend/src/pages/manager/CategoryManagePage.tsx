@@ -6,7 +6,7 @@ import type { Category } from '../../types'
 export default function CategoryManagePage(){
  const [rows,setRows]=useState<Category[]>([]);const [name,setName]=useState('');const [description,setDescription]=useState('');const [error,setError]=useState('')
  const load=async()=>{try{setRows(await categoryApi.list())}catch{setError('Unable to load categories')}}
- useEffect(()=>{void load()},[])
+ useEffect(()=>{let active=true;categoryApi.list().then(data=>{if(active)setRows(data)}).catch(()=>{if(active)setError('Unable to load categories')});return()=>{active=false}},[])
  const submit=async(e:FormEvent)=>{e.preventDefault();try{await categoryApi.create({name,description});setName('');setDescription('');await load()}catch{setError('Unable to create category')}}
  const remove=async(id:string)=>{try{await categoryApi.remove(id);await load()}catch{setError('Unable to delete category')}}
  return <Navbar><div className="page"><div className="page-head"><div><h1>Category Management</h1><p>Add, review and remove book categories</p></div></div>{error&&<p className="error">{error}</p>}

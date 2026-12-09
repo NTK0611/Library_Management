@@ -1,16 +1,8 @@
-import { createContext, useContext, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import {authApi} from "../api/authApi";
 import type { LoginInput, User } from "../types";
-
-interface AuthContextValue {
-  user: User | null;
-  token: string | null;
-  login: (input: LoginInput) => Promise<User>;
-  logout: () => void;
-}
-
-const AuthContext = createContext<AuthContextValue | null>(null);
+import { AuthContext } from './auth-context'
 
 function readSession(): { user: User | null; token: string | null } {
     try {
@@ -48,10 +40,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             {children}
         </AuthContext.Provider>
     );
-}
-
-export function useAuth() {
-    const ctx = useContext(AuthContext);
-    if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
-    return ctx;
 }
