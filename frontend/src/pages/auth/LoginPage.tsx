@@ -25,8 +25,8 @@ export default function LoginPage() {
 
   if (user) return <Navigate to={redirectTo} replace />;
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
     setError('');
     setSubmitting(true);
     try {
@@ -41,16 +41,14 @@ export default function LoginPage() {
     <main className="auth-page">
       <form className="auth-card" onSubmit={handleSubmit} noValidate>
         <h1>Log in</h1>
-        {state?.registered && (
-          <p className="notice">Account created. Please log in.</p>
-        )}
+        {state?.registered && <p className="notice">Account created. Please log in.</p>}
         {error && <ErrorMessage message={error} />}
         <FormField
           label="Email"
           type="email"
           autoComplete="email"
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(event) => setEmail(event.target.value)}
           required
         />
         <FormField
@@ -58,7 +56,7 @@ export default function LoginPage() {
           type="password"
           autoComplete="current-password"
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={(event) => setPassword(event.target.value)}
           required
         />
         <button className="btn" type="submit" disabled={submitting}>

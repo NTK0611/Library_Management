@@ -13,7 +13,6 @@ const MIN_PASSWORD = 6;
 export default function RegisterPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
-
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -28,15 +27,13 @@ export default function RegisterPage() {
     const next: Record<string, string> = {};
     if (!fullName.trim()) next.fullName = 'Enter your full name.';
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) next.email = 'Enter a valid email.';
-    if (password.length < MIN_PASSWORD) {
-      next.password = `Use at least ${MIN_PASSWORD} characters.`;
-    }
+    if (password.length < MIN_PASSWORD) next.password = `Use at least ${MIN_PASSWORD} characters.`;
     if (confirm !== password) next.confirm = 'Passwords do not match.';
     return next;
   };
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
     setServerError('');
     const next = validate();
     setErrors(next);
@@ -61,37 +58,10 @@ export default function RegisterPage() {
       <form className="auth-card" onSubmit={handleSubmit} noValidate>
         <h1>Register</h1>
         {serverError && <ErrorMessage message={serverError} />}
-        <FormField
-          label="Full name"
-          autoComplete="name"
-          value={fullName}
-          onChange={(e) => setFullName(e.target.value)}
-          error={errors.fullName}
-        />
-        <FormField
-          label="Email"
-          type="email"
-          autoComplete="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          error={errors.email}
-        />
-        <FormField
-          label="Password"
-          type="password"
-          autoComplete="new-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          error={errors.password}
-        />
-        <FormField
-          label="Confirm password"
-          type="password"
-          autoComplete="new-password"
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
-          error={errors.confirm}
-        />
+        <FormField label="Full name" autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} error={errors.fullName} />
+        <FormField label="Email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} error={errors.email} />
+        <FormField label="Password" type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} error={errors.password} />
+        <FormField label="Confirm password" type="password" autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} error={errors.confirm} />
         <button className="btn" type="submit" disabled={submitting}>
           {submitting ? 'Creating account...' : 'Register'}
         </button>

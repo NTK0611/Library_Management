@@ -1,7 +1,8 @@
 export type Role = 'STUDENT' | 'LECTURER' | 'LIBRARIAN' | 'MANAGER';
 
 export interface User {
-    userId: number;
+    id: string;
+    userId?: string;
     fullName: string;
     email: string;
     role: Role;
@@ -18,7 +19,8 @@ export interface RegisterInput extends LoginInput {
 
 export interface AuthData {
     user: User;
-    token: string;
+    accessToken: string;
+    refreshToken?: string;
 }
 
 export interface ApiResponse<T> {
@@ -26,3 +28,8 @@ export interface ApiResponse<T> {
     message?: string;
     success: boolean;
 }
+
+export interface Category { id: string; name: string; slug: string; description?: string | null }
+export interface Author { id: string; name: string; nationality?: string | null; birthYear?: number | null; bio?: string | null }
+export interface BookCopy { id: string; bookId: string; barcode: string; shelfLocation?: string | null; availabilityStatus: 'AVAILABLE' | 'BORROWED' | 'RESERVED' | 'LOST' | 'MAINTENANCE'; conditionStatus: 'GOOD' | 'DAMAGED' | 'LOST' }
+export interface Book { id: string; isbn: string; title: string; description?: string | null; publisher?: string | null; publishYear?: number | null; language: string; pages?: number | null; bookCategories?: Array<{ category: Category }>; bookAuthors?: Array<{ author: Author }>; copies?: BookCopy[] }

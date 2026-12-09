@@ -30,10 +30,10 @@ function readSession(): { user: User | null; token: string | null } {
 export function AuthProvider({ children }: { children: ReactNode }) {
     const [session, setSession] = useState(readSession());
     const login = async (input: LoginInput) => {
-        const { user, token } = await authApi.login(input);
+        const { user, accessToken } = await authApi.login(input);
         localStorage.setItem("user", JSON.stringify(user));
-        localStorage.setItem("token", token);
-        setSession({ user, token });
+        localStorage.setItem("token", accessToken);
+        setSession({ user, token: accessToken });
         return user;
     };
 
