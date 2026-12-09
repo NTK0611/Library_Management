@@ -45,9 +45,24 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="auth-page">
+    <main className="auth-page login-page">
+      <section className="login-visual" aria-label="Library illustration">
+        <img src="/library-login.svg" alt="Illustrated library with bookshelves and a reading area" />
+        <div className="login-visual-caption">
+          <span>YOUR CAMPUS LIBRARY</span>
+          <h2>A world of stories, waiting for you.</h2>
+          <p>Find your next favorite book and make every visit count.</p>
+        </div>
+      </section>
       <form className="auth-card" onSubmit={handleSubmit} noValidate>
-        <h1>Log in</h1>
+        <div className="login-heading">
+          <span className="login-mark" aria-hidden="true">L</span>
+          <div>
+            <p className="login-eyebrow">WELCOME BACK</p>
+            <h1>Log in</h1>
+          </div>
+        </div>
+        <p className="login-intro">Sign in to explore your library.</p>
         {state?.registered && <p className="notice">Account created. Please log in.</p>}
         {error && <ErrorMessage message={error} />}
         <FormField
