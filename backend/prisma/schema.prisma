@@ -62,6 +62,7 @@ enum SettingValueType {
   NUMBER
   STRING
   BOOLEAN
+  JSON
 }
 
 enum NotificationType {
@@ -81,19 +82,23 @@ enum NotificationStatus {
 // 14 MODELS (12 Core Entities + 2 Pure Junction Tables: BookCategory, BookAuthor)
 // ============================================================================
 
-/// 1. Người dùng (Student, Lecturer, Librarian, Manager)
+/// 1. Người dùng (Student, Lecturer, Librarian, Manager — hỗ trợ Soft Delete)
+/// Lưu ý: email và studentOrStaffCode dùng Partial Unique Index (WHERE is_deleted = false) trong SQL migration.
 model User {
   id                 String            @id @default(uuid()) @map("user_id")
-  email              String            @unique @db.VarChar(150)
+  email              String            @db.VarChar(150)
   password           String            @db.VarChar(255)
   fullName           String            @map("full_name") @db.VarChar(150)
   phone              String?           @db.VarChar(20)
-  studentOrStaffCode String?           @unique @map("student_or_staff_code") @db.VarChar(50)
+  studentOrStaffCode String?           @map("student_or_staff_code") @db.VarChar(50)
   address            String?           @db.VarChar(255)
   avatarUrl          String?           @map("avatar_url") @db.VarChar(500)
   role               Role              @default(STUDENT)
   status             UserStatus        @default(ACTIVE)
   isActive           Boolean           @default(true) @map("is_active")
+  isDeleted          Boolean           @default(false) @map("is_deleted")
+  deletedAt          DateTime?         @map("deleted_at") @db.Timestamptz(3)
+  deletedById        String?           @map("deleted_by_id")
   createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -106,23 +111,33 @@ model User {
   notificationLogs         NotificationLog[]
   updatedSettings          LibrarySetting[]  @relation("SettingUpdater")
 
+  @@index([email])
+  @@index([studentOrStaffCode])
   @@index([role])
   @@index([status])
   @@index([fullName])
+  @@index([isDeleted])
   @@map("users")
 }
 
-/// 2. Thể loại sách (N-N với Book qua BookCategory)
+/// 2. Thể loại sách (N-N với Book qua BookCategory — hỗ trợ Soft Delete)
+/// Lưu ý: name và slug dùng Partial Unique Index (WHERE is_deleted = false) trong SQL migration.
 model Category {
   id             String         @id @default(uuid()) @map("category_id")
-  name           String         @unique @db.VarChar(100)
-  slug           String         @unique @db.VarChar(120)
+  name           String         @db.VarChar(100)
+  slug           String         @db.VarChar(120)
   description    String?        @db.Text
+  isDeleted      Boolean        @default(false) @map("is_deleted")
+  deletedAt      DateTime?      @map("deleted_at") @db.Timestamptz(3)
+  deletedById    String?        @map("deleted_by_id")
   createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   bookCategories BookCategory[]
 
+  @@index([name])
+  @@index([slug])
+  @@index([isDeleted])
   @@map("categories")
 }
 
@@ -140,19 +155,23 @@ model BookCategory {
   @@map("book_categories")
 }
 
-/// 4. Tác giả (N-N với Book qua BookAuthor)
+/// 4. Tác giả (N-N với Book qua BookAuthor — hỗ trợ Soft Delete)
 model Author {
   id          String       @id @default(uuid()) @map("author_id")
   name        String       @db.VarChar(150)
   bio         String?      @db.Text
   nationality String?      @db.VarChar(100)
   birthYear   Int?         @map("birth_year")
+  isDeleted   Boolean      @default(false) @map("is_deleted")
+  deletedAt   DateTime?    @map("deleted_at") @db.Timestamptz(3)
+  deletedById String?      @map("deleted_by_id")
   createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   bookAuthors BookAuthor[]
 
   @@index([name])
+  @@index([isDeleted])
   @@map("authors")
 }
 
@@ -170,10 +189,11 @@ model BookAuthor {
   @@map("book_authors")
 }
 
-/// 6. Đầu sách (hỗ trợ Soft Delete với isDeleted)
+/// 6. Đầu sách (hỗ trợ Soft Delete với isDeleted, deletedAt, deletedById)
+/// Lưu ý: isbn dùng Partial Unique Index (WHERE is_deleted = false) trong SQL migration.
 model Book {
   id            String         @id @default(uuid()) @map("book_id")
-  isbn          String         @unique @db.VarChar(20)
+  isbn          String         @db.VarChar(20)
   title         String         @db.VarChar(255)
   description   String?        @db.Text
   publisher     String?        @db.VarChar(150)
@@ -183,6 +203,7 @@ model Book {
   coverImageUrl String?        @map("cover_image_url") @db.VarChar(500)
   isDeleted     Boolean        @default(false) @map("is_deleted")
   deletedAt     DateTime?      @map("deleted_at") @db.Timestamptz(3)
+  deletedById   String?        @map("deleted_by_id")
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -191,6 +212,7 @@ model Book {
   copies         BookCopy[]
   reservations   Reservation[]
 
+  @@index([isbn])
   @@index([title])
   @@index([publishYear])
   @@index([language])
@@ -198,11 +220,12 @@ model Book {
   @@map("books")
 }
 
-/// 7. Bản sao sách vật lý có barcode (hỗ trợ Soft Delete với isDeleted)
+/// 7. Bản sao sách vật lý có barcode (hỗ trợ Soft Delete với isDeleted, deletedAt, deletedById)
+/// Lưu ý: barcode dùng Partial Unique Index (WHERE is_deleted = false) trong SQL migration.
 model BookCopy {
   id                 String             @id @default(uuid()) @map("copy_id")
   bookId             String             @map("book_id")
-  barcode            String             @unique @db.VarChar(50)
+  barcode            String             @db.VarChar(50)
   shelfLocation      String?            @map("shelf_location") @db.VarChar(50)
   availabilityStatus AvailabilityStatus @default(AVAILABLE) @map("availability_status")
   conditionStatus    ConditionStatus    @default(GOOD) @map("condition_status")
@@ -210,6 +233,7 @@ model BookCopy {
   notes              String?            @db.Text
   isDeleted          Boolean            @default(false) @map("is_deleted")
   deletedAt          DateTime?          @map("deleted_at") @db.Timestamptz(3)
+  deletedById        String?            @map("deleted_by_id")
   createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -218,6 +242,7 @@ model BookCopy {
   reservations  Reservation[]
 
   @@index([bookId])
+  @@index([barcode])
   @@index([availabilityStatus])
   @@index([conditionStatus])
   @@index([isDeleted])
@@ -318,10 +343,10 @@ model Reservation {
   @@map("reservations")
 }
 
-/// 12. Quy định thư viện (Key-Value động)
+/// 12. Quy định thư viện (Key-Value động: NUMBER, STRING, BOOLEAN, JSON)
 model LibrarySetting {
   key         String           @id @db.VarChar(100)
-  value       String           @db.VarChar(255)
+  value       String           @db.Text
   valueType   SettingValueType @default(NUMBER) @map("value_type")
   description String?          @db.Text
   updatedById String?          @map("updated_by_id")

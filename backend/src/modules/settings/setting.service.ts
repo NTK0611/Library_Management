@@ -1,4 +1,4 @@
-import { Prisma, PrismaClient } from '@prisma/client';
+import { LibrarySetting, Prisma, PrismaClient, SettingValueType } from '@prisma/client';
 import { prisma } from '../../database/prisma.client';
 import { Role } from '../../common/constants/role.constant';
 import { AppError } from '../../common/errors/app-error';
@@ -6,6 +6,13 @@ import { ErrorCode } from '../../common/errors/error-code';
 import { AuditService } from '../audit-logs/audit.service';
 
 export type DbClient = PrismaClient | Prisma.TransactionClient;
+
+export type SettingInputValue =
+  | string
+  | number
+  | boolean
+  | Record<string, unknown>
+  | unknown[];
 
 export const SETTING_KEYS = {
   STUDENT_MAX_BOOKS: 'STUDENT_MAX_BOOKS',
@@ -19,22 +26,126 @@ export const SETTING_KEYS = {
   REMIND_BEFORE_DAYS: 'REMIND_BEFORE_DAYS',
 } as const;
 
+const CACHE_TTL_MS = 60_000;
+
+type CacheEntry = {
+  record: LibrarySetting;
+  expiresAt: number;
+};
+
+const settingCache = new Map<string, CacheEntry>();
+
+async function loadSetting(key: string, tx?: DbClient): Promise<LibrarySetting> {
+  if (!tx) {
+    const cached = settingCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.record;
+    }
+  }
+
+  const client = tx ?? prisma;
+  const record = await client.librarySetting.findUnique({ where: { key } });
+  if (!record) {
+    throw new AppError(404, ErrorCode.NOT_FOUND, `Library setting "${key}" not found`);
+  }
+
+  if (!tx) {
+    settingCache.set(key, { record, expiresAt: Date.now() + CACHE_TTL_MS });
+  }
+
+  return record;
+}
+
+function serializeAndValidateValue(
+  key: string,
+  valueType: SettingValueType,
+  rawValue: SettingInputValue,
+): string {
+  if (valueType === SettingValueType.JSON) {
+    if (typeof rawValue === 'string') {
+      const trimmed = rawValue.trim();
+      try {
+        const parsed = JSON.parse(trimmed);
+        return JSON.stringify(parsed);
+      } catch {
+        throw new AppError(400, ErrorCode.VALIDATION_ERROR, `Setting "${key}" must be valid JSON`);
+      }
+    }
+    try {
+      return JSON.stringify(rawValue);
+    } catch {
+      throw new AppError(400, ErrorCode.VALIDATION_ERROR, `Setting "${key}" cannot be serialized to JSON`);
+    }
+  }
+
+  if (typeof rawValue === 'object' && rawValue !== null) {
+    throw new AppError(
+      400,
+      ErrorCode.VALIDATION_ERROR,
+      `Setting "${key}" expects type ${valueType}, not an object/array`,
+    );
+  }
+
+  const stringValue = String(rawValue).trim();
+  if (!stringValue) {
+    throw new AppError(400, ErrorCode.VALIDATION_ERROR, `Setting "${key}" value cannot be empty`);
+  }
+
+  if (valueType === SettingValueType.NUMBER) {
+    const num = Number(stringValue);
+    if (!Number.isFinite(num) || num < 0) {
+      throw new AppError(400, ErrorCode.VALIDATION_ERROR, `Setting "${key}" must be a non-negative number`);
+    }
+  } else if (valueType === SettingValueType.BOOLEAN) {
+    if (stringValue !== 'true' && stringValue !== 'false') {
+      throw new AppError(400, ErrorCode.VALIDATION_ERROR, `Setting "${key}" must be "true" or "false"`);
+    }
+  }
+
+  return stringValue;
+}
+
 export const SettingService = {
+  clearCache(key?: string): void {
+    if (key) {
+      settingCache.delete(key);
+    } else {
+      settingCache.clear();
+    }
+  },
+
   /**
    * Chữ ký chuẩn dùng chung giữa Sỹ & Kiệt:
    * SettingService.getNumber(key, tx)
    */
   async getNumber(key: string, tx?: DbClient): Promise<number> {
-    const client = tx ?? prisma;
-    const record = await client.librarySetting.findUnique({ where: { key } });
-    if (!record) {
-      throw new AppError(404, ErrorCode.NOT_FOUND, `Library setting "${key}" not found`);
-    }
+    const record = await loadSetting(key, tx);
     const parsed = Number(record.value);
-    if (Number.isNaN(parsed)) {
+    if (!Number.isFinite(parsed)) {
       throw new AppError(500, ErrorCode.INTERNAL_ERROR, `Library setting "${key}" is not a valid number`);
     }
     return parsed;
+  },
+
+  async getString(key: string, tx?: DbClient): Promise<string> {
+    const record = await loadSetting(key, tx);
+    return record.value;
+  },
+
+  async getBoolean(key: string, tx?: DbClient): Promise<boolean> {
+    const record = await loadSetting(key, tx);
+    if (record.value === 'true') return true;
+    if (record.value === 'false') return false;
+    throw new AppError(500, ErrorCode.INTERNAL_ERROR, `Library setting "${key}" is not a valid boolean`);
+  },
+
+  async getJson<T = unknown>(key: string, tx?: DbClient): Promise<T> {
+    const record = await loadSetting(key, tx);
+    try {
+      return JSON.parse(record.value) as T;
+    } catch {
+      throw new AppError(500, ErrorCode.INTERNAL_ERROR, `Library setting "${key}" is not valid JSON`);
+    }
   },
 
   /**
@@ -78,7 +189,7 @@ export const SettingService = {
 
   async updateByKey(
     key: string,
-    data: { value: string | number | boolean; description?: string },
+    data: { value: SettingInputValue; description?: string },
     actorUserId: string,
     ipAddress?: string,
   ) {
@@ -87,20 +198,10 @@ export const SettingService = {
       throw new AppError(404, ErrorCode.NOT_FOUND, `Library setting "${key}" not found`);
     }
 
-    const stringValue = String(data.value).trim();
-    if (existing.valueType === 'NUMBER') {
-      const num = Number(stringValue);
-      if (Number.isNaN(num) || num < 0) {
-        throw new AppError(400, ErrorCode.VALIDATION_ERROR, `Setting "${key}" must be a non-negative number`);
-      }
-    } else if (existing.valueType === 'BOOLEAN') {
-      if (stringValue !== 'true' && stringValue !== 'false') {
-        throw new AppError(400, ErrorCode.VALIDATION_ERROR, `Setting "${key}" must be "true" or "false"`);
-      }
-    }
+    const stringValue = serializeAndValidateValue(key, existing.valueType, data.value);
 
-    return prisma.$transaction(async (tx) => {
-      const updated = await tx.librarySetting.update({
+    const updated = await prisma.$transaction(async (tx) => {
+      const result = await tx.librarySetting.update({
         where: { key },
         data: {
           value: stringValue,
@@ -114,7 +215,10 @@ export const SettingService = {
         ipAddress,
       });
 
-      return updated;
+      return result;
     });
+
+    settingCache.delete(key);
+    return updated;
   },
 };

@@ -42,8 +42,8 @@ export async function update(id: string, dto: UpdateBookDto) {
   return bookRepository.update(id, dto);
 }
 
-export async function deleteBook(id: string) {
+export async function deleteBook(id: string, deletedById?: string) {
   await getById(id);
-  return bookRepository.softDelete(id);
+  return bookRepository.softDelete(id, deletedById);
 }
 

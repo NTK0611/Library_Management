@@ -33,7 +33,7 @@ export type MyBorrowsQuery = {
 export async function createBorrow(librarianId: string, dto: CreateBorrowDto) {
   return prisma.$transaction(async (tx) => {
     const borrower = await tx.user.findUnique({ where: { id: dto.borrowerId } });
-    if (!borrower) {
+    if (!borrower || borrower.isDeleted) {
       throw new AppError(404, ErrorCode.USER_NOT_FOUND, 'Borrower not found');
     }
     if (borrower.status !== 'ACTIVE') {
@@ -292,7 +292,7 @@ export async function renewBorrow(memberId: string, detailId: string) {
     }
 
     const user = await tx.user.findUnique({ where: { id: memberId } });
-    if (!user) {
+    if (!user || user.isDeleted) {
       throw new AppError(404, ErrorCode.USER_NOT_FOUND, 'User not found');
     }
     const maxRenewals = await SettingService.getForRole(user.role, 'MAX_RENEWALS', tx);
