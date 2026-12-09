@@ -1,33 +1,71 @@
-import { useState } from 'react'
-import type { FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { useAuth } from '../../context/AuthContext'
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { Link, Navigate, useLocation } from 'react-router-dom';
+import { getErrorMessage } from '../../api/apiError';
+import ErrorMessage from '../../components/ErrorMessage';
+import FormField from '../../components/FormField';
+import { useAuth } from '../../context/AuthContext';
+import '../../styles/ui.css';
+
+interface LocationState {
+  from?: { pathname: string };
+  registered?: boolean;
+}
 
 export default function LoginPage() {
-  const { login } = useAuth()
-  const navigate = useNavigate()
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
+  const { user, login } = useAuth();
+  const location = useLocation();
+  const state = location.state as LocationState | null;
+  const redirectTo = state?.from?.pathname ?? '/books';
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    setError('')
-    try { await login({ email, password }); navigate('/') }
-    catch (err: unknown) { setError((err as { response?: { data?: { message?: string } } }).response?.data?.message || 'Login failed') }
-  }
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  if (user) return <Navigate to={redirectTo} replace />;
+
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError('');
+    setSubmitting(true);
+    try {
+      await login({ email: email.trim(), password });
+    } catch (err) {
+      setError(getErrorMessage(err));
+      setSubmitting(false);
+    }
+  };
 
   return (
-    <div className="auth-page"><section className="card auth-card">
-      <div className="brand"><span className="brand-mark">L</span><span>Library</span></div>
-      <h1>Sign in</h1><p className="muted">Access the catalog and borrowing account.</p>
-      {error && <p className="error">{error}</p>}
-      <form onSubmit={submit}>
-        <input type="email" required placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <input type="password" required placeholder="Mật khẩu" value={password} onChange={(e) => setPassword(e.target.value)} />
-        <button className="btn" type="submit">Sign in</button>
+    <main className="auth-page">
+      <form className="auth-card" onSubmit={handleSubmit} noValidate>
+        <h1>Log in</h1>
+        {state?.registered && <p className="notice">Account created. Please log in.</p>}
+        {error && <ErrorMessage message={error} />}
+        <FormField
+          label="Email"
+          type="email"
+          autoComplete="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          required
+        />
+        <FormField
+          label="Password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          required
+        />
+        <button className="btn" type="submit" disabled={submitting}>
+          {submitting ? 'Logging in...' : 'Log in'}
+        </button>
+        <p className="auth-switch">
+          No account yet? <Link to="/register">Register</Link>
+        </p>
       </form>
-      <p className="auth-link">No account? <Link to="/register"><strong>Create account</strong></Link></p>
-    </section></div>
-  )
+    </main>
+  );
 }
