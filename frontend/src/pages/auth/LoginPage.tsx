@@ -20,6 +20,7 @@ export default function LoginPage() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -28,6 +29,12 @@ export default function LoginPage() {
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setError('');
+    const validationErrors: typeof fieldErrors = {};
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) validationErrors.email = 'Enter a valid email.';
+    if (!password) validationErrors.password = 'Enter your password.';
+    setFieldErrors(validationErrors);
+    if (Object.keys(validationErrors).length > 0) return;
+
     setSubmitting(true);
     try {
       await login({ email: email.trim(), password });
@@ -48,7 +55,11 @@ export default function LoginPage() {
           type="email"
           autoComplete="email"
           value={email}
-          onChange={(event) => setEmail(event.target.value)}
+          onChange={(event) => {
+            setEmail(event.target.value);
+            setFieldErrors((current) => ({ ...current, email: undefined }));
+          }}
+          error={fieldErrors.email}
           required
         />
         <FormField
@@ -56,7 +67,11 @@ export default function LoginPage() {
           type="password"
           autoComplete="current-password"
           value={password}
-          onChange={(event) => setPassword(event.target.value)}
+          onChange={(event) => {
+            setPassword(event.target.value);
+            setFieldErrors((current) => ({ ...current, password: undefined }));
+          }}
+          error={fieldErrors.password}
           required
         />
         <button className="btn" type="submit" disabled={submitting}>
