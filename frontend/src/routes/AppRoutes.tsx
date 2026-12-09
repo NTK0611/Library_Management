@@ -15,6 +15,12 @@ import FinePaymentPage from '../pages/librarian/FinePaymentPage';
 import BookManagePage from '../pages/manager/BookManagePage';
 import CategoryManagePage from '../pages/manager/CategoryManagePage';
 import AuthorManagePage from '../pages/manager/AuthorManagePage';
+import UserManagePage from '../pages/manager/UserManagePage';
+import SettingPage from '../pages/manager/SettingPage';
+import AuditLogPage from '../pages/manager/AuditLogPage';
+import ReportPage from '../pages/manager/ReportPage';
+import ImportBooksPage from '../pages/manager/ImportBooksPage';
+import ProfilePage from '../pages/auth/ProfilePage';
 
 export default function AppRoutes() {
   return (
@@ -27,6 +33,7 @@ export default function AppRoutes() {
           <Route path="/" element={<Navigate to="/books" replace />} />
           <Route path="/books" element={<BookListPage />} />
           <Route path="/books/:id" element={<BookDetailPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
 
           <Route element={<ProtectedRoute roles={['STUDENT', 'LECTURER']} />}>
             <Route path="/my-borrows" element={<MyBorrowPage />} />
@@ -45,6 +52,11 @@ export default function AppRoutes() {
             <Route path="/manager/books" element={<BookManagePage />} />
             <Route path="/manager/categories" element={<CategoryManagePage />} />
             <Route path="/manager/authors" element={<AuthorManagePage />} />
+            <Route path="/manager/users" element={<UserManagePage />} />
+            <Route path="/manager/import" element={<ImportBooksPage />} />
+            <Route path="/manager/reports" element={<ReportPage />} />
+            <Route path="/manager/settings" element={<SettingPage />} />
+            <Route path="/manager/audit" element={<AuditLogPage />} />
           </Route>
         </Route>
       </Route>

@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation } from 'react-router-dom';
 import { getErrorMessage } from '../../api/apiError';
 import ErrorMessage from '../../components/ErrorMessage';
 import FormField from '../../components/FormField';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth } from '../../context/useAuth';
 import '../../styles/ui.css';
 
 interface LocationState {
