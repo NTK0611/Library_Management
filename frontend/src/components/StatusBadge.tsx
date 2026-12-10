@@ -7,12 +7,19 @@ const tones: Record<string, Tone> = {
   RETURNED: 'success',
   PAID: 'success',
   ACTIVE: 'success',
+  FULFILLED: 'success',
   BORROWING: 'warning',
+  BORROWED: 'warning',
   RESERVED: 'warning',
+  PENDING: 'warning',
+  READY: 'warning',
   UNPAID: 'warning',
   OVERDUE: 'danger',
   LOST: 'danger',
   DAMAGED: 'danger',
+  EXPIRED: 'danger',
+  LOCKED: 'danger',
+  CANCELLED: 'neutral',
 };
 
 export default function StatusBadge({ status }: { status: string }) {

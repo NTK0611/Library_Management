@@ -32,6 +32,7 @@ export default function SettingPage() {
 }
 
 function SettingRow({ setting, onSave }: { setting: LibrarySetting; onSave: (event: FormEvent, setting: LibrarySetting, value: string) => void }) {
-  const [value, setValue] = useState(setting.value)
-  return <tr><td>{setting.key}</td><td>{setting.description || '-'}</td><td><input type={setting.valueType === 'NUMBER' ? 'number' : 'text'} value={value} onChange={(event) => setValue(event.target.value)} /></td><td><form onSubmit={(event) => onSave(event, setting, value)}><button className="btn small" type="submit">Save</button></form></td></tr>
+  const [edit, setEdit] = useState({ source: setting.value, value: setting.value })
+  const value = edit.source === setting.value ? edit.value : setting.value
+  return <tr><td>{setting.key}</td><td>{setting.description || '-'}</td><td><input type={setting.valueType === 'NUMBER' ? 'number' : 'text'} value={value} onChange={(event) => setEdit({ source: setting.value, value: event.target.value })} /></td><td><form onSubmit={(event) => onSave(event, setting, value)}><button className="btn small" type="submit">Save</button></form></td></tr>
 }
