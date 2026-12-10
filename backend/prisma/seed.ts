@@ -178,7 +178,7 @@ async function main(): Promise<void> {
     const record = existing
       ? await prisma.user.update({
           where: { id: existing.id },
-          data: { fullName: u.fullName, role: u.role, status, isActive: status === UserStatus.ACTIVE },
+          data: { fullName: u.fullName, role: u.role, status },
         })
       : await prisma.user.create({
           data: {
@@ -190,7 +190,6 @@ async function main(): Promise<void> {
             address: u.address,
             role: u.role,
             status,
-            isActive: status === UserStatus.ACTIVE,
           },
         });
     usersByEmail.set(record.email, { id: record.id, email: record.email, role: record.role });

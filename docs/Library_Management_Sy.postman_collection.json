@@ -1,0 +1,212 @@
+{
+  "info": {
+    "name": "Library Management API - Sy (Data & Integration V6)",
+    "description": "Postman Collection covering all Data & Integration endpoints: Users, Categories, Authors, Copies, Settings, Audit Logs, Reports, and Bulk Imports.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000/api/v1" },
+    { "key": "token", "value": "" },
+    { "key": "categoryId", "value": "" },
+    { "key": "authorId", "value": "" },
+    { "key": "copyId", "value": "" },
+    { "key": "userId", "value": "" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "0. Auth Helper (Login Manager)",
+      "item": [
+        {
+          "name": "Login as Manager (auto-save token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.accessToken) { pm.collectionVariables.set('token', res.accessToken); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"manager@example.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Users",
+      "item": [
+        {
+          "name": "List Users (filter role/status/keyword)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/users?role=STUDENT&status=ACTIVE&page=1&limit=20"
+          }
+        },
+        {
+          "name": "Get User by ID (Manager)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/users/{{userId}}" }
+        },
+        {
+          "name": "Create User (Manager)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"new.librarian@example.com\",\n  \"password\": \"password123\",\n  \"fullName\": \"New Librarian\",\n  \"phone\": \"0909123456\",\n  \"studentOrStaffCode\": \"LIB099\",\n  \"role\": \"LIBRARIAN\"\n}"
+            },
+            "url": "{{baseUrl}}/users"
+          }
+        },
+        {
+          "name": "Get My Profile",
+          "request": { "method": "GET", "url": "{{baseUrl}}/users/me" }
+        },
+        {
+          "name": "Update My Profile",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Library Manager\",\n  \"phone\": \"0901000099\",\n  \"address\": \"District 1, Ho Chi Minh City\"\n}"
+            },
+            "url": "{{baseUrl}}/users/me"
+          }
+        },
+        {
+          "name": "Lock / Unlock User",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"LOCKED\"\n}" },
+            "url": "{{baseUrl}}/users/{{userId}}/status"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Categories",
+      "item": [
+        { "name": "List Categories", "request": { "method": "GET", "url": "{{baseUrl}}/categories" } },
+        {
+          "name": "Create Category",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Cybersecurity\",\n  \"description\": \"Network security, cryptography, and defensive systems\"\n}" },
+            "url": "{{baseUrl}}/categories"
+          }
+        },
+        {
+          "name": "Update Category",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"description\": \"Updated category description\"\n}" },
+            "url": "{{baseUrl}}/categories/{{categoryId}}"
+          }
+        },
+        {
+          "name": "Delete Category (409 if linked in book_categories)",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/categories/{{categoryId}}" }
+        }
+      ]
+    },
+    {
+      "name": "3. Authors",
+      "item": [
+        { "name": "List Authors", "request": { "method": "GET", "url": "{{baseUrl}}/authors?page=1&limit=20" } },
+        {
+          "name": "Create Author",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Donald Knuth\",\n  \"nationality\": \"United States\",\n  \"birthYear\": 1938,\n  \"bio\": \"Author of The Art of Computer Programming\"\n}" },
+            "url": "{{baseUrl}}/authors"
+          }
+        },
+        { "name": "Delete Author", "request": { "method": "DELETE", "url": "{{baseUrl}}/authors/{{authorId}}" } }
+      ]
+    },
+    {
+      "name": "4. Book Copies & Barcode",
+      "item": [
+        { "name": "List Copies", "request": { "method": "GET", "url": "{{baseUrl}}/copies?page=1&limit=20" } },
+        { "name": "Get Copy by ID", "request": { "method": "GET", "url": "{{baseUrl}}/copies/{{copyId}}" } },
+        { "name": "Lookup Copy by Barcode", "request": { "method": "GET", "url": "{{baseUrl}}/copies/barcode/LIB-0001" } },
+        {
+          "name": "Update Copy Status",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"shelfLocation\": \"A-02-1\",\n  \"conditionStatus\": \"GOOD\"\n}" },
+            "url": "{{baseUrl}}/copies/{{copyId}}"
+          }
+        },
+        { "name": "Delete Copy (Soft Delete if has history)", "request": { "method": "DELETE", "url": "{{baseUrl}}/copies/{{copyId}}" } }
+      ]
+    },
+    {
+      "name": "5. Settings",
+      "item": [
+        { "name": "Get All Settings", "request": { "method": "GET", "url": "{{baseUrl}}/settings" } },
+        {
+          "name": "Update Setting (FINE_PER_DAY)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"value\": 6000\n}" },
+            "url": "{{baseUrl}}/settings/FINE_PER_DAY"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Audit Logs",
+      "item": [
+        { "name": "List Audit Logs", "request": { "method": "GET", "url": "{{baseUrl}}/audit-logs?page=1&limit=20" } }
+      ]
+    },
+    {
+      "name": "7. Reports",
+      "item": [
+        { "name": "Summary Report", "request": { "method": "GET", "url": "{{baseUrl}}/reports/summary" } },
+        { "name": "Top Borrowed Books", "request": { "method": "GET", "url": "{{baseUrl}}/reports/top-books?limit=10" } }
+      ]
+    },
+    {
+      "name": "8. Imports",
+      "item": [
+        { "name": "Download Excel Template", "request": { "method": "GET", "url": "{{baseUrl}}/imports/template?format=xlsx" } },
+        { "name": "Download CSV Template", "request": { "method": "GET", "url": "{{baseUrl}}/imports/template?format=csv" } },
+        {
+          "name": "Import Books (Dry Run)",
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [{ "key": "file", "type": "file", "src": "" }]
+            },
+            "url": "{{baseUrl}}/imports/books?dryRun=true"
+          }
+        }
+      ]
+    }
+  ]
+}

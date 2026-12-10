@@ -15,7 +15,6 @@ const USER_PUBLIC_SELECT = {
   avatarUrl: true,
   role: true,
   status: true,
-  isActive: true,
   isDeleted: true,
   deletedAt: true,
   deletedById: true,
@@ -112,7 +111,6 @@ export const UserService = {
           address: dto.address,
           role: dto.role,
           status: UserStatus.ACTIVE,
-          isActive: true,
         },
         select: USER_PUBLIC_SELECT,
       });
@@ -194,12 +192,10 @@ export const UserService = {
     const existing = await prisma.user.findUnique({ where: { id: targetUserId } });
     if (!existing || existing.isDeleted) throw new AppError(404, ErrorCode.NOT_FOUND, 'User not found');
 
-    const isActive = status === UserStatus.ACTIVE;
-
     return prisma.$transaction(async (tx) => {
       const updated = await tx.user.update({
         where: { id: targetUserId },
-        data: { status, isActive },
+        data: { status },
         select: USER_PUBLIC_SELECT,
       });
 
@@ -253,7 +249,6 @@ export const UserService = {
           deletedAt: new Date(),
           deletedById: actorUserId,
           status: UserStatus.LOCKED,
-          isActive: false,
         },
       });
 
