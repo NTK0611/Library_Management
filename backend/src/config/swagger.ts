@@ -5,14 +5,13 @@ import swaggerUi from 'swagger-ui-express';
 const options: swaggerJsdoc.Options = {
   definition: {
     openapi: '3.0.0',
-    info: {
+        info: {
       title: 'Library Management API',
       version: '1.0.0',
       description: 'API documentation for Library Management System',
     },
-    servers: [
-      { url: 'http://localhost:3000', description: 'Local development' },
-    ],
+    servers: [{ url: "/", description: "Current server" }],
+    
     components: {
       securitySchemes: {
         bearerAuth: {
