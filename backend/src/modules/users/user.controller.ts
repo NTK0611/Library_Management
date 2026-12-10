@@ -1,17 +1,12 @@
-import { Role, UserStatus } from '@prisma/client';
 import { NextFunction, Request, Response } from 'express';
+import { parseQuery } from '../../utils/query.util';
 import { UserService } from './user.service';
+import { userListQuerySchema } from './user.validation';
 
 export const listUsers = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const data = await UserService.list({
-      role: req.query.role ? (String(req.query.role) as Role) : undefined,
-      status: req.query.status ? (String(req.query.status) as UserStatus) : undefined,
-      keyword: req.query.keyword ? String(req.query.keyword) : undefined,
-      includeDeleted: req.query.includeDeleted === 'true',
-      page: req.query.page ? Number(req.query.page) : undefined,
-      limit: req.query.limit ? Number(req.query.limit) : undefined,
-    });
+    const query = parseQuery(userListQuerySchema, req.query);
+    const data = await UserService.list(query);
     res.json({ success: true, ...data });
   } catch (error) {
     next(error);
@@ -59,6 +54,20 @@ export const updateUserStatus = async (req: Request, res: Response, next: NextFu
     const data = await UserService.updateStatus(
       String(req.params.id),
       req.body.status,
+      req.user!.id,
+      req.ip,
+    );
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateUserRole = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await UserService.updateRole(
+      String(req.params.id),
+      req.body.role,
       req.user!.id,
       req.ip,
     );
