@@ -2,9 +2,9 @@ import api from './axiosClient';
 import type { LoginInput, RegisterInput,AuthData, ApiResponse } from '../types';
 
 export const authApi = {
-    async login(input: LoginInput): Promise<AuthData> {
-        const res = await api.post<ApiResponse<AuthData>>('/auth/login', input);
-        return res.data.data;
+        async login(input: LoginInput): Promise<AuthData> {
+        const res = await api.post<AuthData>('/auth/login', input);
+        return res.data;
     },
 
     async register(input: RegisterInput): Promise<ApiResponse<void>> {
