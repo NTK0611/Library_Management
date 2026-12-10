@@ -7,6 +7,9 @@ export interface User {
     email: string;
     role: Role;
 }
+export interface BorrowerOption extends Pick<User, 'id' | 'fullName' | 'email' | 'role'> {
+    studentOrStaffCode?: string | null;
+}
 
 export interface LoginInput {
     email: string;

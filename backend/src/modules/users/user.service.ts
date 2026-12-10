@@ -72,6 +72,33 @@ export const UserService = {
     };
   },
 
+  async searchBorrowers(keyword: string) {
+    const normalizedKeyword = keyword.trim().slice(0, 100);
+    if (normalizedKeyword.length < 2) return [];
+
+    return prisma.user.findMany({
+      where: {
+        isDeleted: false,
+        status: UserStatus.ACTIVE,
+        role: { in: [Role.STUDENT, Role.LECTURER] },
+        OR: [
+          { fullName: { contains: normalizedKeyword, mode: 'insensitive' } },
+          { email: { contains: normalizedKeyword, mode: 'insensitive' } },
+          { studentOrStaffCode: { contains: normalizedKeyword, mode: 'insensitive' } },
+        ],
+      },
+      take: 10,
+      orderBy: { fullName: 'asc' },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        role: true,
+        studentOrStaffCode: true,
+      },
+    });
+  },
+
   async create(
     dto: {
       email: string;
@@ -210,6 +237,33 @@ export const UserService = {
           ipAddress,
         },
       );
+
+      return updated;
+    });
+  },
+
+  async updateRole(targetUserId: string, role: Role, actorUserId: string, ipAddress?: string) {
+    if (targetUserId === actorUserId) {
+      throw new AppError(400, ErrorCode.VALIDATION_ERROR, 'You cannot change your own role');
+    }
+
+    const existing = await prisma.user.findUnique({ where: { id: targetUserId } });
+    if (!existing || existing.isDeleted) throw new AppError(404, ErrorCode.NOT_FOUND, 'User not found');
+    if (existing.role === role) {
+      return prisma.user.findUniqueOrThrow({ where: { id: targetUserId }, select: USER_PUBLIC_SELECT });
+    }
+
+    return prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({
+        where: { id: targetUserId },
+        data: { role },
+        select: USER_PUBLIC_SELECT,
+      });
+
+      await AuditService.log(actorUserId, 'CHANGE_USER_ROLE', 'USER', targetUserId, tx, {
+        details: { previousRole: existing.role, newRole: role },
+        ipAddress,
+      });
 
       return updated;
     });

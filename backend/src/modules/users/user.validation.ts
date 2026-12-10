@@ -27,3 +27,7 @@ export const updateProfileSchema = z
 export const updateUserStatusSchema = z.object({
   status: z.enum(['ACTIVE', 'LOCKED']),
 });
+
+export const updateUserRoleSchema = z.object({
+  role: z.enum(['STUDENT', 'LECTURER', 'LIBRARIAN', 'MANAGER']),
+});
