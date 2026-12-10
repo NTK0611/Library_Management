@@ -209,6 +209,45 @@ export const CopyService = {
       throw new AppError(404, ErrorCode.NOT_FOUND, 'Book copy not found');
     }
 
+    if (
+      dto.availabilityStatus !== undefined &&
+      dto.availabilityStatus !== existing.availabilityStatus
+    ) {
+      if (
+        existing.availabilityStatus === AvailabilityStatus.BORROWED ||
+        existing.availabilityStatus === AvailabilityStatus.RESERVED
+      ) {
+        throw new AppError(
+          409,
+          ErrorCode.CONFLICT,
+          `Cannot manually change availabilityStatus while copy is ${existing.availabilityStatus}. Use the borrow/return or reservation workflow instead.`,
+        );
+      }
+      if (
+        dto.availabilityStatus === AvailabilityStatus.BORROWED ||
+        dto.availabilityStatus === AvailabilityStatus.RESERVED
+      ) {
+        throw new AppError(
+          400,
+          ErrorCode.VALIDATION_ERROR,
+          `Cannot manually set availabilityStatus to ${dto.availabilityStatus}. Use the borrow or reservation workflow instead.`,
+        );
+      }
+    }
+
+    const nextAvailability = dto.availabilityStatus ?? existing.availabilityStatus;
+    const nextCondition = dto.conditionStatus ?? existing.conditionStatus;
+    if (
+      nextAvailability === AvailabilityStatus.AVAILABLE &&
+      nextCondition !== ConditionStatus.GOOD
+    ) {
+      throw new AppError(
+        400,
+        ErrorCode.VALIDATION_ERROR,
+        `A copy with conditionStatus ${nextCondition} cannot be marked AVAILABLE`,
+      );
+    }
+
     return prisma.$transaction(async (tx) => {
       const updated = await tx.bookCopy.update({
         where: { id },

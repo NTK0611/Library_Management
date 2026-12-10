@@ -1,13 +1,12 @@
 import { NextFunction, Request, Response } from 'express';
+import { parseQuery } from '../../utils/query.util';
 import { AuthorService } from './author.service';
+import { authorListQuerySchema } from './author.validation';
 
 export const listAuthors = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const data = await AuthorService.list({
-      keyword: req.query.keyword ? String(req.query.keyword) : undefined,
-      page: req.query.page ? Number(req.query.page) : undefined,
-      limit: req.query.limit ? Number(req.query.limit) : undefined,
-    });
+    const query = parseQuery(authorListQuerySchema, req.query);
+    const data = await AuthorService.list(query);
     res.json({ success: true, ...data });
   } catch (error) {
     next(error);

@@ -26,6 +26,21 @@ export const SETTING_KEYS = {
   REMIND_BEFORE_DAYS: 'REMIND_BEFORE_DAYS',
 } as const;
 
+const POSITIVE_INTEGER_SETTING_KEYS = new Set<string>([
+  SETTING_KEYS.STUDENT_MAX_BOOKS,
+  SETTING_KEYS.STUDENT_LOAN_DAYS,
+  SETTING_KEYS.LECTURER_MAX_BOOKS,
+  SETTING_KEYS.LECTURER_LOAN_DAYS,
+  SETTING_KEYS.RESERVE_HOLD_DAYS,
+  SETTING_KEYS.REMIND_BEFORE_DAYS,
+]);
+
+const NON_NEGATIVE_INTEGER_SETTING_KEYS = new Set<string>([
+  SETTING_KEYS.STUDENT_MAX_RENEWALS,
+  SETTING_KEYS.LECTURER_MAX_RENEWALS,
+  SETTING_KEYS.FINE_PER_DAY,
+]);
+
 const CACHE_TTL_MS = 60_000;
 
 type CacheEntry = {
@@ -95,6 +110,12 @@ function serializeAndValidateValue(
     const num = Number(stringValue);
     if (!Number.isFinite(num) || num < 0) {
       throw new AppError(400, ErrorCode.VALIDATION_ERROR, `Setting "${key}" must be a non-negative number`);
+    }
+    if (POSITIVE_INTEGER_SETTING_KEYS.has(key) && (!Number.isInteger(num) || num < 1)) {
+      throw new AppError(400, ErrorCode.VALIDATION_ERROR, `Setting "${key}" must be a positive integer (>= 1)`);
+    }
+    if (NON_NEGATIVE_INTEGER_SETTING_KEYS.has(key) && !Number.isInteger(num)) {
+      throw new AppError(400, ErrorCode.VALIDATION_ERROR, `Setting "${key}" must be a non-negative integer`);
     }
   } else if (valueType === SettingValueType.BOOLEAN) {
     if (stringValue !== 'true' && stringValue !== 'false') {

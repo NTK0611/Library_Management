@@ -78,6 +78,9 @@ export const CategoryService = {
     ipAddress?: string,
   ) {
     const slug = dto.slug ? slugifyVietnamese(dto.slug) : slugifyVietnamese(dto.name);
+    if (!slug) {
+      throw new AppError(400, ErrorCode.VALIDATION_ERROR, 'Category name or slug must contain alphanumeric characters');
+    }
     const conflict = await prisma.category.findFirst({
       where: {
         isDeleted: false,
@@ -116,6 +119,10 @@ export const CategoryService = {
       : dto.name
         ? slugifyVietnamese(dto.name)
         : undefined;
+
+    if ((dto.slug !== undefined || dto.name !== undefined) && !nextSlug) {
+      throw new AppError(400, ErrorCode.VALIDATION_ERROR, 'Category name or slug must contain alphanumeric characters');
+    }
 
     if (dto.name || nextSlug) {
       const conflict = await prisma.category.findFirst({

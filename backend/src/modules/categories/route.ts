@@ -8,9 +8,8 @@ import { createCategorySchema, updateCategorySchema } from './category.validatio
 
 export const categoriesRouter = Router();
 
-categoriesRouter.use(authMiddleware);
 categoriesRouter.get('/', controller.listCategories);
 categoriesRouter.get('/:id', controller.getCategory);
-categoriesRouter.post('/', requireRole(ROLES.MANAGER), validate(createCategorySchema), controller.createCategory);
-categoriesRouter.put('/:id', requireRole(ROLES.MANAGER), validate(updateCategorySchema), controller.updateCategory);
-categoriesRouter.delete('/:id', requireRole(ROLES.MANAGER), controller.deleteCategory);
+categoriesRouter.post('/', authMiddleware, requireRole(ROLES.MANAGER), validate(createCategorySchema), controller.createCategory);
+categoriesRouter.put('/:id', authMiddleware, requireRole(ROLES.MANAGER), validate(updateCategorySchema), controller.updateCategory);
+categoriesRouter.delete('/:id', authMiddleware, requireRole(ROLES.MANAGER), controller.deleteCategory);
