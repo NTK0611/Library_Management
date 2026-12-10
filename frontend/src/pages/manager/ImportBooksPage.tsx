@@ -1,124 +1,110 @@
 import { useState } from 'react'
 import Navbar from '../../components/Navbar'
-import { bookApi } from '../../api/bookApi'
-
-interface ImportRow {
-  isbn: string
-  title: string
-  publisher?: string
-  publishYear?: number
-  language?: string
-  description?: string
-  categoryIds: string[]
-  authorIds: string[]
-  line: number
-}
-
-function parseCsvLine(line: string): string[] {
-  const cells: string[] = []
-  let value = ''
-  let quoted = false
-  for (let index = 0; index < line.length; index += 1) {
-    const character = line[index]
-    if (character === '"' && line[index + 1] === '"' && quoted) {
-      value += '"'
-      index += 1
-    } else if (character === '"') quoted = !quoted
-    else if (character === ',' && !quoted) {
-      cells.push(value.trim())
-      value = ''
-    } else value += character
-  }
-  cells.push(value.trim())
-  return cells
-}
+import { getErrorMessage } from '../../api/apiError'
+import { importApi, type ImportTemplateFormat, type ImportValidationResult } from '../../api/importApi'
 
 export default function ImportBooksPage() {
-  const [rows, setRows] = useState<ImportRow[]>([])
+  const [file, setFile] = useState<File | null>(null)
+  const [preview, setPreview] = useState<ImportValidationResult | null>(null)
   const [error, setError] = useState('')
-  const [result, setResult] = useState('')
+  const [notice, setNotice] = useState('')
+  const [downloading, setDownloading] = useState(false)
+  const [validating, setValidating] = useState(false)
   const [importing, setImporting] = useState(false)
 
-  const selectFile = async (file?: File) => {
-    if (!file) return
+  const selectFile = async (selectedFile?: File) => {
+    if (!selectedFile) return
     setError('')
-    setResult('')
-    if (!file.name.toLowerCase().endsWith('.csv')) {
-      setError('Choose a CSV file.')
+    setNotice('')
+    setFile(null)
+    setPreview(null)
+    const extension = selectedFile.name.toLowerCase().split('.').pop()
+    if (extension !== 'csv' && extension !== 'xlsx') {
+      setError('Choose a CSV or XLSX file.')
       return
     }
-    const lines = (await file.text()).split(/\r?\n/).filter((line) => line.trim())
-    if (lines.length < 2) {
-      setError('The CSV file must include a header and at least one book row.')
+    if (selectedFile.size > 5 * 1024 * 1024) {
+      setError('The file must be 5 MB or smaller.')
       return
     }
-    const headers = parseCsvLine(lines[0]).map((header) => header.trim().toLowerCase())
-    const required = ['isbn', 'title', 'categoryids', 'authorids']
-    const missing = required.filter((header) => !headers.includes(header))
-    if (missing.length) {
-      setError(`Missing required CSV columns: ${missing.join(', ')}`)
-      return
+    setFile(selectedFile)
+    setValidating(true)
+    try {
+      const result = await importApi.validateBooks(selectedFile)
+      setPreview(result)
+      if (result.errorCount > 0) setError(`${result.errorCount} row(s) need correction before importing.`)
+    } catch (validationError) {
+      setFile(null)
+      setError(getErrorMessage(validationError))
+    } finally {
+      setValidating(false)
     }
-    const parseField = (cells: string[], key: string) => cells[headers.indexOf(key)] || ''
-    const parsed: ImportRow[] = lines.slice(1).map((line, index) => {
-      const cells = parseCsvLine(line)
-      const year = Number(parseField(cells, 'publishyear'))
-      return {
-        isbn: parseField(cells, 'isbn'),
-        title: parseField(cells, 'title'),
-        publisher: parseField(cells, 'publisher') || undefined,
-        publishYear: Number.isInteger(year) && year > 0 ? year : undefined,
-        language: parseField(cells, 'language') || 'Vietnamese',
-        description: parseField(cells, 'description') || undefined,
-        categoryIds: parseField(cells, 'categoryids').split(';').map((item) => item.trim()).filter(Boolean),
-        authorIds: parseField(cells, 'authorids').split(';').map((item) => item.trim()).filter(Boolean),
-        line: index + 2,
-      }
-    })
-    const invalid = parsed.find((row) => !row.isbn || !row.title || row.categoryIds.length === 0 || row.authorIds.length === 0)
-    if (invalid) {
-      setError(`Row ${invalid.line} is missing ISBN, title, categoryIds or authorIds.`)
-      return
-    }
-    setRows(parsed)
   }
 
-  const importRows = async () => {
+  const downloadTemplate = async (format: ImportTemplateFormat) => {
+    setError('')
+    setDownloading(true)
+    try {
+      const blob = await importApi.getTemplate(format)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `library-books-import-template.${format}`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    } catch (downloadError) {
+      setError(getErrorMessage(downloadError))
+    } finally {
+      setDownloading(false)
+    }
+  }
+
+  const importFile = async () => {
+    if (!file || !preview || preview.errorCount > 0 || preview.validCount === 0) return
     setImporting(true)
     setError('')
-    let imported = 0
-    const failures: string[] = []
-    for (const row of rows) {
-      try {
-        await bookApi.create({
-          isbn: row.isbn,
-          title: row.title,
-          publisher: row.publisher,
-          publishYear: row.publishYear,
-          language: row.language,
-          description: row.description,
-          categoryIds: row.categoryIds,
-          authorIds: row.authorIds,
-        })
-        imported += 1
-      } catch {
-        failures.push(`Line ${row.line} (${row.isbn})`)
+    try {
+      const result = await importApi.importBooks(file)
+      if (!result.imported) {
+        setError(result.message || 'The import was rejected. Review the row errors and try again.')
+        return
       }
+      setNotice(`Import complete: ${result.createdBooks ?? 0} new titles, ${result.existingBooksMatched ?? 0} existing titles matched, and ${result.createdCopies ?? 0} copies created.`)
+      setFile(null)
+      setPreview(null)
+    } catch (importError) {
+      setError(getErrorMessage(importError))
+    } finally {
+      setImporting(false)
     }
-    setResult(`${imported} of ${rows.length} books imported.`)
-    if (failures.length) setError(`Import failed for: ${failures.join(', ')}. Successful rows were saved.`)
-    if (!failures.length) setRows([])
-    setImporting(false)
   }
 
   return <Navbar><div className="page">
-    <div className="page-head"><div><h1>Import Books</h1><p>Preview and import book records from CSV.</p></div></div>
+    <div className="page-head"><div><h1>Import Books</h1><p>Validate a CSV or Excel file before importing it into the catalog.</p></div></div>
     <section className="card card-pad manager-book-form">
-      <p>Required columns: <code>isbn,title,categoryIds,authorIds</code>. Use semicolons to separate multiple category or author IDs.</p>
-      <label className="stacked-field">CSV file<input type="file" accept=".csv,text/csv" onChange={(event) => void selectFile(event.target.files?.[0])} /></label>
-      {error && <p className="error">{error}</p>}{result && <p className="notice">{result}</p>}
-      <div className="table-wrap"><table><thead><tr><th>Line</th><th>ISBN</th><th>Title</th><th>Category IDs</th><th>Author IDs</th></tr></thead><tbody>{rows.map((row) => <tr key={row.line}><td>{row.line}</td><td>{row.isbn}</td><td>{row.title}</td><td>{row.categoryIds.length}</td><td>{row.authorIds.length}</td></tr>)}</tbody></table></div>
-      <button className="btn" type="button" disabled={!rows.length || importing} onClick={() => void importRows()}>{importing ? 'Importing...' : `Import ${rows.length} books`}</button>
+      <p>Use the import template. Separate multiple categories or authors with semicolons; each row also needs a unique barcode.</p>
+      <div className="template-actions">
+        <button className="btn secondary" type="button" disabled={downloading} onClick={() => void downloadTemplate('csv')}>Download CSV template</button>
+        <button className="btn secondary" type="button" disabled={downloading} onClick={() => void downloadTemplate('xlsx')}>Download Excel template</button>
+      </div>
+      <label className="stacked-field">Import file<input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={validating || importing} onChange={(event) => { const selectedFile = event.target.files?.[0]; event.currentTarget.value = ''; void selectFile(selectedFile) }} /></label>
+      {validating && <p role="status">Validating file...</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      {notice && <p className="notice" role="status">{notice}</p>}
+      {preview && <>
+        <p role="status">{preview.validCount} valid of {preview.totalRows} rows; {preview.errorCount} errors.</p>
+        {preview.preview.length > 0 && <div className="table-wrap"><table><thead><tr><th>Row</th><th>ISBN</th><th>Title</th><th>Barcode</th><th>Categories</th><th>Authors</th></tr></thead><tbody>
+          {preview.preview.map((row) => <tr key={row.rowNumber}><td>{row.rowNumber}</td><td>{row.isbn}</td><td>{row.title}</td><td>{row.barcode}</td><td>{row.categories.join(', ')}</td><td>{row.authors.join(', ')}</td></tr>)}
+        </tbody></table></div>}
+        {preview.errors.length > 0 && <div className="table-wrap import-errors"><table><thead><tr><th>Row</th><th>ISBN</th><th>Barcode</th><th>Problems</th></tr></thead><tbody>
+          {preview.errors.map((rowError) => <tr key={`${rowError.rowNumber}-${rowError.barcode ?? rowError.isbn ?? 'row'}`}><td>{rowError.rowNumber}</td><td>{rowError.isbn || '—'}</td><td>{rowError.barcode || '—'}</td><td>{rowError.messages.join('; ')}</td></tr>)}
+        </tbody></table></div>}
+        <button className="btn" type="button" disabled={importing || validating || preview.errorCount > 0 || preview.validCount === 0} onClick={() => void importFile()}>
+          {importing ? 'Importing...' : `Import ${preview.validCount} rows`}
+        </button>
+      </>}
     </section>
   </div></Navbar>
 }
