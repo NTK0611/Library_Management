@@ -1,5 +1,5 @@
 import api from './axiosClient'
-import type { ApiResponse, PaginatedResult } from '../types'
+import type { ApiListResponse, PaginatedResult } from '../types'
 
 export interface AuditLog {
   id: string
@@ -12,8 +12,13 @@ export interface AuditLog {
 }
 
 export const auditApi = {
-  async list(params: { action?: string; entityType?: string; from?: string; to?: string; page?: number; limit?: number } = {}) {
-    const response = await api.get<ApiResponse<PaginatedResult<AuditLog>> & { items?: AuditLog[]; total?: number }>('/audit-logs', { params })
-    return { items: response.data.items ?? response.data.data.items, total: response.data.total ?? response.data.data.total }
+  async list(params: { action?: string; entityType?: string; from?: string; to?: string; page?: number; limit?: number } = {}): Promise<PaginatedResult<AuditLog>> {
+    const response = await api.get<ApiListResponse<AuditLog>>('/audit-logs', { params })
+    return {
+      items: response.data.items,
+      total: response.data.pagination.total,
+      page: response.data.pagination.page,
+      limit: response.data.pagination.limit,
+    }
   },
 }

@@ -20,23 +20,30 @@ function readSession(): { user: User | null; token: string | null } {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-    const [session, setSession] = useState(readSession());
+    const [session, setSession] = useState(readSession);
     const login = async (input: LoginInput) => {
-        const { user, accessToken } = await authApi.login(input);
+        const { user, accessToken, refreshToken } = await authApi.login(input);
         localStorage.setItem("user", JSON.stringify(user));
         localStorage.setItem("token", accessToken);
+        localStorage.setItem("refreshToken", refreshToken);
         setSession({ user, token: accessToken });
         return user;
+    };
+
+    const updateUser = (user: User) => {
+        localStorage.setItem("user", JSON.stringify(user));
+        setSession((current) => ({ ...current, user }));
     };
 
     const logout = () => {
         localStorage.removeItem("user");
         localStorage.removeItem("token");
+        localStorage.removeItem("refreshToken");
         setSession({ user: null, token: null });
     };
 
     return (
-        <AuthContext.Provider value={{ user: session.user, token: session.token, login, logout }}>
+        <AuthContext.Provider value={{ user: session.user, token: session.token, login, updateUser, logout }}>
             {children}
         </AuthContext.Provider>
     );

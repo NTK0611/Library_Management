@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import type { Book } from '../types'
+import { getAssetUrl } from '../utils/assetUrl'
 
 export default function BookCard({ book }: { book: Book }) {
   const authors = book.bookAuthors?.map(({ author }) => author.name).filter(Boolean) ?? []
@@ -8,7 +9,7 @@ export default function BookCard({ book }: { book: Book }) {
   return (
     <Link className="card book-card" to={`/books/${book.id}`} aria-label={`View ${book.title}`}>
       <div className="book-cover">
-        {book.coverImageUrl ? <img src={book.coverImageUrl} alt={`Cover of ${book.title}`} /> : <span aria-hidden="true">L</span>}
+        {book.coverImageUrl ? <img src={getAssetUrl(book.coverImageUrl)} crossOrigin={book.coverImageUrl.startsWith('/uploads/') ? 'anonymous' : undefined} alt={`Cover of ${book.title}`} /> : <span aria-hidden="true">L</span>}
       </div>
       <div className="book-body">
         <h3>{book.title}</h3>

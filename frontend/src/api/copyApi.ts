@@ -1,10 +1,15 @@
 import api from './axiosClient'
-import type { ApiResponse, BookCopy } from '../types'
+import type { ApiListResponse, ApiResponse, BookCopy, PaginatedResult } from '../types'
 
 export const copyApi = {
-  async list(params: Record<string, string | undefined> = {}): Promise<BookCopy[]> {
-    const response = await api.get<ApiResponse<BookCopy[]> & { items?: BookCopy[] }>('/copies', { params })
-    return response.data.items ?? response.data.data
+  async list(params: { bookId?: string; availabilityStatus?: string; conditionStatus?: string; keyword?: string; page?: number; limit?: number } = {}): Promise<PaginatedResult<BookCopy>> {
+    const response = await api.get<ApiListResponse<BookCopy>>('/copies', { params })
+    return {
+      items: response.data.items,
+      total: response.data.pagination.total,
+      page: response.data.pagination.page,
+      limit: response.data.pagination.limit,
+    }
   },
   async getByBarcode(barcode: string): Promise<BookCopy> {
     const response = await api.get<ApiResponse<BookCopy>>(`/copies/barcode/${encodeURIComponent(barcode)}`)

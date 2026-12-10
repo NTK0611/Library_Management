@@ -18,6 +18,16 @@ export const listUsers = async (req: Request, res: Response, next: NextFunction)
   }
 };
 
+export const searchBorrowers = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const keyword = typeof req.query.keyword === 'string' ? req.query.keyword : '';
+    const items = await UserService.searchBorrowers(keyword);
+    res.json({ success: true, items });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const getUserById = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const data = await UserService.getProfile(String(req.params.id));
@@ -59,6 +69,20 @@ export const updateUserStatus = async (req: Request, res: Response, next: NextFu
     const data = await UserService.updateStatus(
       String(req.params.id),
       req.body.status,
+      req.user!.id,
+      req.ip,
+    );
+    res.json({ success: true, data });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateUserRole = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const data = await UserService.updateRole(
+      String(req.params.id),
+      req.body.role,
       req.user!.id,
       req.ip,
     );

@@ -4,7 +4,7 @@ import type { ApiResponse } from '../types'
 export interface LibrarySetting {
   key: string
   value: string
-  valueType: 'NUMBER' | 'STRING' | 'BOOLEAN'
+  valueType: 'NUMBER' | 'STRING' | 'BOOLEAN' | 'JSON'
   description?: string | null
 }
 
