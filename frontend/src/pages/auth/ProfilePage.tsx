@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import Navbar from '../../components/Navbar'
 import { userApi, type UserProfile } from '../../api/userApi'
+import { useAuth } from '../../context/useAuth'
 
 export default function ProfilePage() {
+  const { updateUser } = useAuth()
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [form, setForm] = useState({ fullName: '', phone: '', address: '', currentPassword: '', newPassword: '' })
   const [error, setError] = useState('')
@@ -25,6 +27,7 @@ export default function ProfilePage() {
         newPassword: form.newPassword || undefined,
       })
       setProfile(updated)
+      updateUser(updated)
       setForm((current) => ({ ...current, currentPassword: '', newPassword: '' }))
       setNotice('Profile updated successfully.')
       setError('')

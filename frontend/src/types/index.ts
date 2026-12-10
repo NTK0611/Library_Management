@@ -20,7 +20,7 @@ export interface RegisterInput extends LoginInput {
 export interface AuthData {
     user: User;
     accessToken: string;
-    refreshToken?: string;
+    refreshToken: string;
 }
 
 export interface ApiResponse<T> {
@@ -29,9 +29,20 @@ export interface ApiResponse<T> {
     success: boolean;
 }
 
+export interface ApiListResponse<T> {
+    success: boolean;
+    items: T[];
+    pagination: {
+        total: number;
+        page: number;
+        limit: number;
+        totalPages: number;
+    };
+}
+
 export interface Category { id: string; name: string; slug: string; description?: string | null }
 export interface Author { id: string; name: string; nationality?: string | null; birthYear?: number | null; bio?: string | null }
-export interface BookCopy { id: string; bookId: string; barcode: string; shelfLocation?: string | null; availabilityStatus: 'AVAILABLE' | 'BORROWED' | 'RESERVED' | 'LOST' | 'MAINTENANCE'; conditionStatus: 'GOOD' | 'DAMAGED' | 'LOST'; book?: Book }
+export interface BookCopy { id: string; bookId: string; barcode: string; shelfLocation?: string | null; availabilityStatus: 'AVAILABLE' | 'BORROWED' | 'RESERVED' | 'LOST' | 'MAINTENANCE'; conditionStatus: 'GOOD' | 'DAMAGED' | 'LOST'; readyReservation?: { user: Pick<User, 'id' | 'fullName' | 'email' | 'role'> } | null; book?: Book }
 export interface Book { id: string; isbn: string; title: string; description?: string | null; publisher?: string | null; publishYear?: number | null; language: string; pages?: number | null; coverImageUrl?: string | null; bookCategories?: Array<{ category: Category }>; bookAuthors?: Array<{ author: Author }>; copies?: BookCopy[]; totalCopies?: number; availableCopies?: number }
 export interface BorrowDetail { id: string; copyId: string; dueDate: string; returnDate?: string | null; status: 'BORROWED' | 'RETURNED' | 'OVERDUE' | 'LOST'; copy: BookCopy }
 export interface BorrowRecord { id: string; borrowDate: string; borrower: User; details: BorrowDetail[] }
