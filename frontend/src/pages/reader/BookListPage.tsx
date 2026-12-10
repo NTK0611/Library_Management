@@ -80,7 +80,7 @@ export default function BookListPage() {
       <select aria-label="Filter by category" value={categoryId} onChange={(event) => setCategoryId(event.target.value)}><option value="">All categories</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select>
       <select aria-label="Filter by author" value={authorId} onChange={(event) => setAuthorId(event.target.value)}><option value="">All authors</option>{authors.map((author) => <option key={author.id} value={author.id}>{author.name}</option>)}</select>
       <input aria-label="Filter by publication year" type="number" min="0" value={publishYear} onChange={(event) => setPublishYear(event.target.value)} placeholder="Publication year" />
-      <select aria-label="Filter by language" value={language} onChange={(event) => setLanguage(event.target.value)}><option value="">All languages</option><option>Vietnamese</option><option>English</option></select>
+      <select aria-label="Filter by language" value={language} onChange={(event) => setLanguage(event.target.value)}><option value="">All languages</option><option>Tiếng Việt</option><option>Tiếng Anh</option><option>Song ngữ</option></select>
       <label className="availability-filter"><input type="checkbox" checked={availableOnly} onChange={(event) => setAvailableOnly(event.target.checked)} /> Available copies only</label>
       <button className="btn secondary" onClick={applyFilters} type="button" disabled={loading}>Apply filters</button>
     </div>
@@ -89,7 +89,7 @@ export default function BookListPage() {
     {!loading && !error && books.length === 0 && <div className="card empty">No books found.</div>}
     {!loading && books.length > 0 && <>
       <div className="book-grid">{books.map((book) => <BookCard key={book.id} book={book} />)}</div>
-      <Pagination page={filters.page ?? 1} pageSize={PAGE_SIZE} totalItems={total} onPageChange={changePage} />
+      <Pagination page={filters.page ?? 1} pageSize={PAGE_SIZE} totalItems={total} onPageChange={changePage} itemLabel="books" />
     </>}
   </div></Navbar>
 }
