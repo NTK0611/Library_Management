@@ -3,12 +3,17 @@ import type { FormEvent } from 'react'
 import BarcodeInput from '../../components/BarcodeInput'
 import BarcodeScanner from '../../components/BarcodeScanner'
 import Navbar from '../../components/Navbar'
+import Pagination from '../../components/Pagination'
 import { bookApi } from '../../api/bookApi'
 import { copyApi } from '../../api/copyApi'
 import type { Book, BookCopy } from '../../types'
 
+const PAGE_SIZE = 20
+
 export default function CopyManagePage() {
   const [rows, setRows] = useState<BookCopy[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
   const [books, setBooks] = useState<Book[]>([])
   const [bookId, setBookId] = useState('')
   const [barcode, setBarcode] = useState('')
@@ -17,11 +22,12 @@ export default function CopyManagePage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
-  const load = async () => {
+  const load = async (targetPage = page) => {
     try {
       setError('')
-      const [copies, booksResult] = await Promise.all([copyApi.list(), bookApi.list({ limit: 100 })])
-      setRows(copies)
+      const [copies, booksResult] = await Promise.all([copyApi.list({ page: targetPage, limit: PAGE_SIZE }), bookApi.list({ limit: 100 })])
+      setRows(copies.items)
+      setTotal(copies.total)
       setBooks(booksResult.items)
     } catch {
       setError('Unable to load copies. Verify the copy management API is available.')
@@ -29,15 +35,16 @@ export default function CopyManagePage() {
   }
   useEffect(() => {
     let active = true
-    Promise.all([copyApi.list(), bookApi.list({ limit: 100 })])
+    Promise.all([copyApi.list({ page, limit: PAGE_SIZE }), bookApi.list({ limit: 100 })])
       .then(([copies, booksResult]) => {
         if (!active) return
-        setRows(copies)
+        setRows(copies.items)
+        setTotal(copies.total)
         setBooks(booksResult.items)
       })
       .catch(() => { if (active) setError('Unable to load copies. Verify the copy management API is available.') })
     return () => { active = false }
-  }, [])
+  }, [page])
 
   const addCopy = async (event: FormEvent) => {
     event.preventDefault()
@@ -46,7 +53,8 @@ export default function CopyManagePage() {
       setBarcode('')
       setLocation('')
       setNotice('Copy added successfully.')
-      await load()
+      setPage(1)
+      await load(1)
     } catch {
       setError('Unable to add copy. Check that the barcode is unique.')
     }
@@ -97,6 +105,7 @@ export default function CopyManagePage() {
       <section className="card table-wrap"><table><thead><tr><th>Book</th><th>Barcode</th><th>Location</th><th>Availability</th><th>Condition</th><th>Actions</th></tr></thead><tbody>
         {rows.map((copy) => <tr key={copy.id}><td>{copy.book?.title || books.find((book) => book.id === copy.bookId)?.title || '-'}</td><td>{copy.barcode}</td><td>{copy.shelfLocation || '-'}</td><td><select value={copy.availabilityStatus} onChange={(event) => void updateStatus(copy, event.target.value as BookCopy['availabilityStatus'])}><option value="AVAILABLE">Available</option><option value="BORROWED">Borrowed</option><option value="RESERVED">Reserved</option><option value="LOST">Lost</option><option value="MAINTENANCE">Maintenance</option></select></td><td>{copy.conditionStatus}</td><td><button className="btn danger small" type="button" onClick={() => void remove(copy.id)}>Delete</button></td></tr>)}
       </tbody></table>{rows.length === 0 && <div className="empty">No physical copies found.</div>}</section>
+      <Pagination page={page} pageSize={PAGE_SIZE} totalItems={total} onPageChange={setPage} itemLabel="copies" />
     </div></Navbar>
   )
 }

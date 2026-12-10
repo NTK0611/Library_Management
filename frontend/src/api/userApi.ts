@@ -1,5 +1,5 @@
 import api from './axiosClient'
-import type { ApiResponse, PaginatedResult, User } from '../types'
+import type { ApiListResponse, ApiResponse, PaginatedResult, User } from '../types'
 
 export interface UserProfile extends User {
   phone?: string | null
@@ -14,11 +14,13 @@ export interface ProfileUpdateInput extends Partial<UserProfile> {
 }
 
 export const userApi = {
-  async list(params: { keyword?: string; role?: string; status?: string; page?: number; limit?: number } = {}) {
-    const response = await api.get<ApiResponse<PaginatedResult<UserProfile>> & { items?: UserProfile[]; total?: number }>('/users', { params })
+  async list(params: { keyword?: string; role?: string; status?: string; page?: number; limit?: number } = {}): Promise<PaginatedResult<UserProfile>> {
+    const response = await api.get<ApiListResponse<UserProfile>>('/users', { params })
     return {
-      items: response.data.items ?? response.data.data.items,
-      total: response.data.total ?? response.data.data.total,
+      items: response.data.items,
+      total: response.data.pagination.total,
+      page: response.data.pagination.page,
+      limit: response.data.pagination.limit,
     }
   },
   async getProfile(): Promise<UserProfile> {
