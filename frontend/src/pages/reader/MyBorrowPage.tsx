@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../../context/useAuth'
 import Navbar from '../../components/Navbar'
+import StatusBadge from '../../components/StatusBadge'
 import { borrowApi } from '../../api/borrowApi'
 import type { BorrowRecord } from '../../types'
 
@@ -30,7 +31,7 @@ export default function MyBorrowPage() {
     <div className="page-head"><div><h1>My Borrow Records</h1><p>Track due dates, returns and renewal availability.</p></div></div>
     {notice && <p className="notice">{notice}</p>}{error && <p className="error">{error}</p>}
     <section className="card table-wrap"><table><thead><tr><th>Book</th><th>Barcode</th><th>Borrowed</th><th>Due date</th><th>Status</th><th>Action</th></tr></thead><tbody>
-      {records.flatMap((record) => record.details.map((detail) => <tr key={detail.id}><td>{detail.copy.book?.title || '-'}</td><td>{detail.copy.barcode}</td><td>{new Date(record.borrowDate).toLocaleDateString()}</td><td>{new Date(detail.dueDate).toLocaleDateString()}</td><td><span className={`badge ${detail.status.toLowerCase()}`}>{detail.status}</span></td><td>{!detail.returnDate && <button className="btn secondary small" type="button" onClick={() => void renew(record.id, detail.id)}>Renew</button>}</td></tr>))}
+      {records.flatMap((record) => record.details.map((detail) => <tr key={detail.id}><td>{detail.copy.book?.title || '-'}</td><td>{detail.copy.barcode}</td><td>{new Date(record.borrowDate).toLocaleDateString()}</td><td>{new Date(detail.dueDate).toLocaleDateString()}</td><td><StatusBadge status={detail.status} /></td><td>{detail.status === 'BORROWED' && !detail.returnDate && new Date(detail.dueDate).getTime() >= Date.now() && <button className="btn secondary small" type="button" onClick={() => void renew(record.id, detail.id)}>Renew</button>}</td></tr>))}
     </tbody></table>{records.length === 0 && <div className="empty">No borrow records found for {user?.fullName || 'this account'}.</div>}</section>
   </div></Navbar>
 }
