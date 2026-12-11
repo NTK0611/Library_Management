@@ -401,6 +401,7 @@ async function main(): Promise<void> {
     }
 
     // 6c. 10 Currently Overdue (for v_overdue_details view & EmailJob OVERDUE demo)
+    let firstOverdueDetailId = '';
     for (let i = 0; i < 10; i++) {
       const borrower = readers[(i + 5) % readers.length];
       const librarian = librarians[i % librarians.length];
@@ -419,7 +420,7 @@ async function main(): Promise<void> {
         },
       });
 
-      await prisma.borrowDetail.create({
+      const overdueDetail = await prisma.borrowDetail.create({
         data: {
           borrowRecordId: record.id,
           copyId: copy.id,
@@ -427,6 +428,9 @@ async function main(): Promise<void> {
           status: BorrowDetailStatus.OVERDUE,
         },
       });
+      if (i === 0) {
+        firstOverdueDetailId = overdueDetail.id;
+      }
 
       await prisma.bookCopy.update({
         where: { id: copy.id },
@@ -451,6 +455,7 @@ async function main(): Promise<void> {
     }
 
     // 6d. Seed 12 Reservations (PENDING, READY, FULFILLED, EXPIRED, CANCELLED)
+    // Tất cả PENDING reservations đều gắn vào các đầu sách đã hết bản sao AVAILABLE (bookRecords[0..4])
     const readyCopy1 = allCopies[30];
     const readyCopy2 = allCopies[31];
     await prisma.bookCopy.updateMany({
@@ -458,9 +463,20 @@ async function main(): Promise<void> {
       data: { availabilityStatus: AvailabilityStatus.RESERVED },
     });
 
+    const readyReservation1 = await prisma.reservation.create({
+      data: {
+        userId: readers[0].id,
+        bookId: readyCopy1.bookId,
+        copyId: readyCopy1.id,
+        status: ReservationStatus.READY,
+        reservedAt: addDays(now, -5),
+        readyAt: addDays(now, -1),
+        expiresAt: addDays(now, 2),
+      },
+    });
+
     await prisma.reservation.createMany({
       data: [
-        { userId: readers[0].id, bookId: readyCopy1.bookId, copyId: readyCopy1.id, status: ReservationStatus.READY, reservedAt: addDays(now, -5), readyAt: addDays(now, -1), expiresAt: addDays(now, 2) },
         { userId: readers[1].id, bookId: readyCopy2.bookId, copyId: readyCopy2.id, status: ReservationStatus.READY, reservedAt: addDays(now, -6), readyAt: addDays(now, -4), expiresAt: addDays(now, -1) },
         { userId: readers[2].id, bookId: bookRecords[0].id, status: ReservationStatus.PENDING, reservedAt: addDays(now, -3) },
         { userId: readers[3].id, bookId: bookRecords[0].id, status: ReservationStatus.PENDING, reservedAt: addDays(now, -2) },
@@ -470,7 +486,7 @@ async function main(): Promise<void> {
         { userId: readers[7].id, bookId: bookRecords[4].id, status: ReservationStatus.FULFILLED, reservedAt: addDays(now, -25), readyAt: addDays(now, -23), fulfilledAt: addDays(now, -22) },
         { userId: readers[8].id, bookId: bookRecords[5].id, status: ReservationStatus.EXPIRED, reservedAt: addDays(now, -15), readyAt: addDays(now, -12), expiresAt: addDays(now, -9) },
         { userId: readers[9].id, bookId: bookRecords[6].id, status: ReservationStatus.CANCELLED, reservedAt: addDays(now, -10), cancelledAt: addDays(now, -9) },
-        { userId: readers[10].id, bookId: bookRecords[7].id, status: ReservationStatus.PENDING, reservedAt: addDays(now, -1) },
+        { userId: readers[10].id, bookId: bookRecords[4].id, status: ReservationStatus.PENDING, reservedAt: addDays(now, -1) },
         { userId: readers[11].id, bookId: bookRecords[8].id, status: ReservationStatus.CANCELLED, reservedAt: addDays(now, -8), cancelledAt: addDays(now, -7) },
       ],
     });
@@ -500,14 +516,14 @@ async function main(): Promise<void> {
     });
     await prisma.auditLog.createMany({ data: auditData });
 
-    // 6f. Seed sample Notification Logs
+    // 6f. Seed sample Notification Logs (refId khớp với NotificationService: reservationId / borrowDetailId)
     await prisma.notificationLog.createMany({
       data: [
         {
           userId: readers[0].id,
           type: NotificationType.RESERVATION_READY,
-          refId: readyCopy1.id,
-          periodKey: '2026-11-26',
+          refId: readyReservation1.id,
+          periodKey: 'READY',
           recipientEmail: readers[0].email,
           subject: '[Thư viện] Sách đặt trước đã sẵn sàng để nhận',
           status: NotificationStatus.SENT,
@@ -515,7 +531,7 @@ async function main(): Promise<void> {
         {
           userId: readers[5].id,
           type: NotificationType.OVERDUE,
-          refId: allCopies[15].id,
+          refId: firstOverdueDetailId,
           periodKey: '2026-11-26',
           recipientEmail: readers[5].email,
           subject: '[Thư viện] Thông báo sách mượn quá hạn trả',
