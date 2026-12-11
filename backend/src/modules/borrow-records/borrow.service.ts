@@ -369,7 +369,7 @@ export async function getOverdue() {
     where: {
       returnDate: null,
       dueDate: { lt: now },
-      status: BorrowDetailStatus.BORROWED,
+      status: { in: [BorrowDetailStatus.BORROWED, BorrowDetailStatus.OVERDUE] },
     },
     include: {
       borrowRecord: {
