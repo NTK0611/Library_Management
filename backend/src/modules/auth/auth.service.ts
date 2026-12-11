@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import { AppError } from '../../common/errors/app-error';
 import { ErrorCode } from '../../common/errors/error-code';
 import { signAccessToken, signRefreshToken, verifyRefreshToken } from '../../config/jwt.config';
-import { createUser, findByEmail } from './auth.repository';
+import { createUser, findByEmail, findById } from './auth.repository';
 import { LoginDto, RegisterDto } from './auth.dto';
 
 const publicUser = (user: { id: string; email: string; fullName: string; role: string }) => ({
@@ -38,7 +38,7 @@ export async function login(dto: LoginDto) {
 export async function refreshToken(token: string) {
   try {
     const payload = verifyRefreshToken(token);
-    const user = await findByEmail(payload.email);
+    const user = await findById(payload.id);
     if (!user || user.isDeleted || user.status !== 'ACTIVE') throw new Error('User unavailable');
     return tokensFor(user);
   } catch {
