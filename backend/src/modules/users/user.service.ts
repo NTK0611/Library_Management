@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { Prisma, Role, UserStatus } from '@prisma/client';
+import { Prisma, ReservationStatus, Role, UserStatus } from '@prisma/client';
 import { prisma } from '../../database/prisma.client';
 import { AppError } from '../../common/errors/app-error';
 import { ErrorCode } from '../../common/errors/error-code';
@@ -242,15 +242,19 @@ export const UserService = {
     });
   },
 
-  async updateRole(targetUserId: string, role: Role, actorUserId: string, ipAddress?: string) {
-    if (targetUserId === actorUserId) {
-      throw new AppError(400, ErrorCode.VALIDATION_ERROR, 'You cannot change your own role');
+  async updateRole(
+    targetUserId: string,
+    role: Role,
+    actorUserId: string,
+    ipAddress?: string,
+  ) {
+    if (targetUserId === actorUserId && role !== Role.MANAGER) {
+      throw new AppError(400, ErrorCode.VALIDATION_ERROR, 'You cannot remove your own MANAGER role');
     }
 
     const existing = await prisma.user.findUnique({ where: { id: targetUserId } });
-    if (!existing || existing.isDeleted) throw new AppError(404, ErrorCode.NOT_FOUND, 'User not found');
-    if (existing.role === role) {
-      return prisma.user.findUniqueOrThrow({ where: { id: targetUserId }, select: USER_PUBLIC_SELECT });
+    if (!existing || existing.isDeleted) {
+      throw new AppError(404, ErrorCode.NOT_FOUND, 'User not found');
     }
 
     return prisma.$transaction(async (tx) => {
@@ -279,12 +283,18 @@ export const UserService = {
       throw new AppError(404, ErrorCode.NOT_FOUND, 'User not found');
     }
 
-    const [activeBorrows, unpaidFines] = await Promise.all([
+    const [activeBorrows, unpaidFines, activeReservations] = await Promise.all([
       prisma.borrowDetail.count({
         where: { borrowRecord: { borrowerId: targetUserId }, returnDate: null },
       }),
       prisma.fine.count({
         where: { userId: targetUserId, isPaid: false },
+      }),
+      prisma.reservation.count({
+        where: {
+          userId: targetUserId,
+          status: { in: [ReservationStatus.PENDING, ReservationStatus.READY] },
+        },
       }),
     ]);
 
@@ -293,6 +303,9 @@ export const UserService = {
     }
     if (unpaidFines > 0) {
       throw new AppError(409, ErrorCode.CONFLICT, 'Cannot delete user with unpaid fines');
+    }
+    if (activeReservations > 0) {
+      throw new AppError(409, ErrorCode.CONFLICT, 'Cannot delete user with active reservations');
     }
 
     return prisma.$transaction(async (tx) => {

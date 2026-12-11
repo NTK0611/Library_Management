@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  optionalPositiveInt,
+  optionalQueryBoolean,
+  optionalQueryEnum,
+  optionalQueryString,
+} from '../../utils/query.util';
 
 export const createUserSchema = z.object({
   email: z.email(),
@@ -30,4 +36,13 @@ export const updateUserStatusSchema = z.object({
 
 export const updateUserRoleSchema = z.object({
   role: z.enum(['STUDENT', 'LECTURER', 'LIBRARIAN', 'MANAGER']),
+});
+
+export const userListQuerySchema = z.object({
+  role: optionalQueryEnum(['STUDENT', 'LECTURER', 'LIBRARIAN', 'MANAGER'] as const),
+  status: optionalQueryEnum(['ACTIVE', 'LOCKED'] as const),
+  keyword: optionalQueryString,
+  includeDeleted: optionalQueryBoolean,
+  page: optionalPositiveInt(),
+  limit: optionalPositiveInt(100),
 });

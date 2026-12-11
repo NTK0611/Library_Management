@@ -1,5 +1,5 @@
 import cron from 'node-cron';
-import { AvailabilityStatus, ReservationStatus } from '@prisma/client';
+import { AvailabilityStatus, ConditionStatus, ReservationStatus, UserStatus } from '@prisma/client';
 import { prisma } from '../database/prisma.client';
 import { AuditService } from '../modules/audit-logs/audit.service';
 import { NotificationService } from '../modules/notifications/notification.service';
@@ -45,65 +45,94 @@ export async function runReservationExpireJob(): Promise<{
         }
       | undefined;
 
+    let didExpire = false;
+
     await prisma.$transaction(async (tx) => {
-      // 1. Đánh dấu hết hạn
-      await tx.reservation.update({
-        where: { id: resv.id },
+      // 1. Atomic check-and-update: chỉ đánh dấu hết hạn nếu reservation vẫn đang ở trạng thái READY
+      const claimed = await tx.reservation.updateMany({
+        where: { id: resv.id, status: ReservationStatus.READY },
         data: { status: ReservationStatus.EXPIRED },
       });
+      if (claimed.count === 0) {
+        return;
+      }
+      didExpire = true;
 
       await AuditService.log(null, 'EXPIRE_RESERVATION', 'RESERVATION', resv.id, tx, {
         details: { userId: resv.userId, bookId: resv.bookId, copyId: resv.copyId },
       });
 
-      // 2. Xử lý bản sao vừa giải phóng (nếu có và còn nguyên vẹn)
-      if (resv.copy && !resv.copy.isDeleted && resv.copy.conditionStatus === 'GOOD') {
-        const nextPending = await tx.reservation.findFirst({
-          where: {
-            bookId: resv.bookId,
-            status: ReservationStatus.PENDING,
-          },
-          orderBy: { createdAt: 'asc' },
-          include: {
-            user: { select: { id: true, email: true, fullName: true } },
+      // 2. Xử lý bản sao vừa giải phóng: đọc lại bản sao trong transaction để tránh race condition
+      if (resv.copyId) {
+        const liveCopy = await tx.bookCopy.findUnique({
+          where: { id: resv.copyId },
+          select: {
+            id: true,
+            barcode: true,
+            isDeleted: true,
+            conditionStatus: true,
+            availabilityStatus: true,
           },
         });
 
-        if (nextPending) {
-          const nextExpiresAt = dateUtils.addDaysVN(now, holdDays);
-          await tx.reservation.update({
-            where: { id: nextPending.id },
-            data: {
-              copyId: resv.copy.id,
-              status: ReservationStatus.READY,
-              readyAt: now,
-              expiresAt: nextExpiresAt,
+        if (
+          liveCopy &&
+          !liveCopy.isDeleted &&
+          liveCopy.conditionStatus === ConditionStatus.GOOD &&
+          liveCopy.availabilityStatus === AvailabilityStatus.RESERVED
+        ) {
+          const nextPending = await tx.reservation.findFirst({
+            where: {
+              bookId: resv.bookId,
+              status: ReservationStatus.PENDING,
+              user: { status: UserStatus.ACTIVE, isDeleted: false },
+            },
+            orderBy: { createdAt: 'asc' },
+            include: {
+              user: { select: { id: true, email: true, fullName: true } },
             },
           });
-          await tx.bookCopy.update({
-            where: { id: resv.copy.id },
-            data: { availabilityStatus: AvailabilityStatus.RESERVED },
-          });
-          await AuditService.log(null, 'ASSIGN_RESERVATION_NEXT', 'RESERVATION', nextPending.id, tx, {
-            details: { copyId: resv.copy.id, previousReservationId: resv.id },
-          });
 
-          nextAssigned = {
-            reservationId: nextPending.id,
-            user: nextPending.user,
-            barcode: resv.copy.barcode,
-            expiresAt: nextExpiresAt,
-          };
-          reassignedCount += 1;
-        } else {
-          await tx.bookCopy.update({
-            where: { id: resv.copy.id },
-            data: { availabilityStatus: AvailabilityStatus.AVAILABLE },
-          });
-          releasedCount += 1;
+          if (nextPending) {
+            const nextExpiresAt = dateUtils.addDaysVN(now, holdDays);
+            await tx.reservation.update({
+              where: { id: nextPending.id },
+              data: {
+                copyId: liveCopy.id,
+                status: ReservationStatus.READY,
+                readyAt: now,
+                expiresAt: nextExpiresAt,
+              },
+            });
+            await tx.bookCopy.update({
+              where: { id: liveCopy.id },
+              data: { availabilityStatus: AvailabilityStatus.RESERVED },
+            });
+            await AuditService.log(null, 'ASSIGN_RESERVATION_NEXT', 'RESERVATION', nextPending.id, tx, {
+              details: { copyId: liveCopy.id, previousReservationId: resv.id },
+            });
+
+            nextAssigned = {
+              reservationId: nextPending.id,
+              user: nextPending.user,
+              barcode: liveCopy.barcode,
+              expiresAt: nextExpiresAt,
+            };
+            reassignedCount += 1;
+          } else {
+            await tx.bookCopy.update({
+              where: { id: liveCopy.id },
+              data: { availabilityStatus: AvailabilityStatus.AVAILABLE },
+            });
+            releasedCount += 1;
+          }
         }
       }
     });
+
+    if (!didExpire) {
+      continue;
+    }
 
     expiredCount += 1;
 

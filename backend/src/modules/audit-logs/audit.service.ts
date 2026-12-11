@@ -7,8 +7,8 @@ export type AuditListQuery = {
   userId?: string;
   action?: string;
   entityType?: string;
-  from?: string;
-  to?: string;
+  from?: Date | string;
+  to?: Date | string;
   page?: number;
   limit?: number;
 };
@@ -49,8 +49,8 @@ export const AuditService = {
       ...(query.entityType && { entityType: { equals: query.entityType, mode: 'insensitive' } }),
       ...((query.from || query.to) && {
         createdAt: {
-          ...(query.from && { gte: new Date(query.from) }),
-          ...(query.to && { lte: new Date(query.to) }),
+          ...(query.from && { gte: query.from instanceof Date ? query.from : new Date(query.from) }),
+          ...(query.to && { lte: query.to instanceof Date ? query.to : new Date(query.to) }),
         },
       }),
     };

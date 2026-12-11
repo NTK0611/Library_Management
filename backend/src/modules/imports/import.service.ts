@@ -72,18 +72,26 @@ async function extractRawRows(file: Express.Multer.File): Promise<Array<Record<s
 
   if (ext === '.csv') {
     const content = file.buffer.toString('utf-8').replace(/^\uFEFF/, '');
-    const records = parse(content, {
-      columns: (headers: string[]) => headers.map(normalizeKey),
-      skip_empty_lines: true,
-      trim: true,
-    }) as Array<Record<string, string>>;
-    return records;
+    try {
+      const records = parse(content, {
+        columns: (headers: string[]) => headers.map(normalizeKey),
+        skip_empty_lines: true,
+        trim: true,
+      }) as Array<Record<string, string>>;
+      return records;
+    } catch {
+      throw new AppError(400, ErrorCode.VALIDATION_ERROR, 'Unable to parse CSV file. Check formatting and encoding (UTF-8)');
+    }
   }
 
-  if (ext === '.xlsx' || ext === '.xls') {
+  if (ext === '.xlsx') {
     const workbook = new ExcelJS.Workbook();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await workbook.xlsx.load(file.buffer as any);
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await workbook.xlsx.load(file.buffer as any);
+    } catch {
+      throw new AppError(400, ErrorCode.VALIDATION_ERROR, 'Unable to read Excel (.xlsx) file. Verify it is a valid workbook');
+    }
     const sheet = workbook.worksheets[0];
     if (!sheet) {
       throw new AppError(400, ErrorCode.VALIDATION_ERROR, 'Excel workbook does not contain any worksheet');
@@ -197,8 +205,24 @@ export const ImportService = {
 
       if (!isbn || isbn.length > 20) messages.push('isbn is required (max 20 chars)');
       if (!title || title.length > 255) messages.push('title is required (max 255 chars)');
-      if (categories.length === 0) messages.push('At least 1 category is required (separate multiple with ";")');
-      if (authors.length === 0) messages.push('At least 1 author is required (separate multiple with ";")');
+      if (language.length > 50) messages.push('language must be at most 50 chars');
+      if (publisher && publisher.length > 150) messages.push('publisher must be at most 150 chars');
+      if (shelfLocation && shelfLocation.length > 50) messages.push('shelf_location must be at most 50 chars');
+      if (categories.length === 0) {
+        messages.push('At least 1 category is required (separate multiple with ";")');
+      } else {
+        if (categories.some((cat) => cat.length > 100)) {
+          messages.push('Each category name must be at most 100 chars');
+        }
+        if (categories.some((cat) => !slugifyVietnamese(cat))) {
+          messages.push('Each category name must contain alphanumeric characters');
+        }
+      }
+      if (authors.length === 0) {
+        messages.push('At least 1 author is required (separate multiple with ";")');
+      } else if (authors.some((author) => author.length > 150)) {
+        messages.push('Each author name must be at most 150 chars');
+      }
       if (!barcode || barcode.length > 50) messages.push('barcode is required (max 50 chars)');
 
       if (barcode) {
@@ -353,7 +377,7 @@ export const ImportService = {
         createdCopies += 1;
       }
 
-      await AuditService.log(options.actorUserId, 'IMPORT_BOOKS', 'BOOK_IMPORT', file.originalname, tx, {
+      await AuditService.log(options.actorUserId, 'IMPORT_BOOKS', 'BOOK_IMPORT', file.originalname.slice(0, 100), tx, {
         details: {
           filename: file.originalname,
           totalRows: validRows.length,
@@ -365,7 +389,7 @@ export const ImportService = {
       });
 
       return { createdBooks, existingBooksMatched, createdCopies };
-    });
+    }, { maxWait: 10_000, timeout: 60_000 });
 
     return {
       dryRun: false,

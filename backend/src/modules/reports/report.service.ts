@@ -30,9 +30,10 @@ export const ReportService = {
       prisma.bookCopy.count({ where: { isDeleted: true } }),
       prisma.user.groupBy({
         by: ['role'],
+        where: { isDeleted: false },
         _count: { _all: true },
       }),
-      prisma.user.count({ where: { status: UserStatus.LOCKED } }),
+      prisma.user.count({ where: { isDeleted: false, status: UserStatus.LOCKED } }),
       prisma.borrowRecord.count(),
       prisma.borrowDetail.count({ where: { returnDate: null } }),
       prisma.borrowDetail.count({ where: { returnDate: null, dueDate: { lt: now } } }),
@@ -110,48 +111,48 @@ export const ReportService = {
     };
   },
 
-  async getTopBooks(query: { limit?: number; from?: string; to?: string }) {
+  async getTopBooks(query: { limit?: number; from?: Date | string; to?: Date | string }) {
     const limit = Math.min(50, Math.max(1, Number(query.limit ?? 10)));
-    const whereDetail: Prisma.BorrowDetailWhereInput = {
-      copy: { book: { isDeleted: false } },
-      ...((query.from || query.to) && {
-        borrowRecord: {
-          borrowDate: {
-            ...(query.from && { gte: new Date(query.from) }),
-            ...(query.to && { lte: new Date(query.to) }),
-          },
-        },
-      }),
-    };
+    const fromDate = query.from ? (query.from instanceof Date ? query.from : new Date(query.from)) : undefined;
+    const toDate = query.to ? (query.to instanceof Date ? query.to : new Date(query.to)) : undefined;
 
-    const details = await prisma.borrowDetail.findMany({
-      where: whereDetail,
-      select: {
-        copy: {
-          select: { bookId: true },
-        },
-      },
-    });
+    const conditions: Prisma.Sql[] = [Prisma.sql`b.is_deleted = FALSE`];
+    if (fromDate) conditions.push(Prisma.sql`br.borrow_date >= ${fromDate}`);
+    if (toDate) conditions.push(Prisma.sql`br.borrow_date <= ${toDate}`);
+    const whereClause = Prisma.join(conditions, ' AND ');
 
-    const countsByBookId = new Map<string, number>();
-    for (const item of details) {
-      const bookId = item.copy.bookId;
-      countsByBookId.set(bookId, (countsByBookId.get(bookId) ?? 0) + 1);
-    }
+    const topRows = await prisma.$queryRaw<Array<{ book_id: string; borrow_count: bigint }>>(Prisma.sql`
+      SELECT c.book_id, COUNT(*)::bigint AS borrow_count
+      FROM borrow_details bd
+      JOIN book_copies c ON c.copy_id = bd.copy_id
+      JOIN books b ON b.book_id = c.book_id
+      JOIN borrow_records br ON br.borrow_record_id = bd.borrow_record_id
+      WHERE ${whereClause}
+      GROUP BY c.book_id
+      ORDER BY borrow_count DESC
+      LIMIT ${limit}
+    `);
 
-    const sortedBookIds = Array.from(countsByBookId.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, limit);
+    const sortedBookIds: Array<[string, number]> = topRows.map((row) => [
+      row.book_id,
+      Number(row.borrow_count),
+    ]);
 
     if (sortedBookIds.length === 0) {
       return [];
     }
 
     const books = await prisma.book.findMany({
-      where: { id: { in: sortedBookIds.map(([bookId]) => bookId) } },
+      where: { id: { in: sortedBookIds.map(([bookId]) => bookId) }, isDeleted: false },
       include: {
-        bookCategories: { include: { category: { select: { id: true, name: true, slug: true } } } },
-        bookAuthors: { include: { author: { select: { id: true, name: true } } } },
+        bookCategories: {
+          where: { category: { isDeleted: false } },
+          include: { category: { select: { id: true, name: true, slug: true } } },
+        },
+        bookAuthors: {
+          where: { author: { isDeleted: false } },
+          include: { author: { select: { id: true, name: true } } },
+        },
       },
     });
 

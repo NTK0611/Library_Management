@@ -1,22 +1,12 @@
-import { AvailabilityStatus, ConditionStatus } from '@prisma/client';
 import { NextFunction, Request, Response } from 'express';
+import { parseQuery } from '../../utils/query.util';
 import { CopyService } from './copy.service';
+import { copyListQuerySchema } from './copy.validation';
 
 export const listCopies = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const data = await CopyService.list({
-      bookId: req.query.bookId ? String(req.query.bookId) : undefined,
-      availabilityStatus: req.query.availabilityStatus
-        ? (String(req.query.availabilityStatus) as AvailabilityStatus)
-        : undefined,
-      conditionStatus: req.query.conditionStatus
-        ? (String(req.query.conditionStatus) as ConditionStatus)
-        : undefined,
-      keyword: req.query.keyword ? String(req.query.keyword) : undefined,
-      includeDeleted: req.query.includeDeleted === 'true',
-      page: req.query.page ? Number(req.query.page) : undefined,
-      limit: req.query.limit ? Number(req.query.limit) : undefined,
-    });
+    const query = parseQuery(copyListQuerySchema, req.query);
+    const data = await CopyService.list(query);
     res.json({ success: true, ...data });
   } catch (error) {
     next(error);
