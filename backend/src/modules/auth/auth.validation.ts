@@ -11,3 +11,5 @@ export const registerSchema = z.object({
   }).optional(),
 });
 
+export const refreshSchema = z.object({ refreshToken: z.string().min(1) });
+

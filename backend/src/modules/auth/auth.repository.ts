@@ -8,5 +8,11 @@ export const findByEmail = (email: string) =>
       isDeleted: false,
     },
   });
+
+export const findById = (id: string) =>
+  prisma.user.findFirst({
+    where: { id, isDeleted: false },
+  });
+
 export const createUser = (data: Prisma.UserCreateInput) => prisma.user.create({ data });
 

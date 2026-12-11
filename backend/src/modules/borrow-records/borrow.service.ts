@@ -369,10 +369,22 @@ export async function getOverdue() {
     where: {
       returnDate: null,
       dueDate: { lt: now },
-      status: BorrowDetailStatus.BORROWED,
+      status: { in: [BorrowDetailStatus.BORROWED, BorrowDetailStatus.OVERDUE] },
     },
     include: {
-      borrowRecord: { include: { borrower: true } },
+      borrowRecord: {
+        include: {
+          borrower: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              role: true,
+              studentOrStaffCode: true,
+            },
+          },
+        },
+      },
       copy: { include: { book: true } },
     },
     orderBy: { dueDate: 'asc' },
