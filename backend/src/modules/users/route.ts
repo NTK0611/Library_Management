@@ -24,12 +24,6 @@ usersRouter.get('/', requireRole(ROLES.LIBRARIAN, ROLES.MANAGER), controller.lis
 usersRouter.get('/:id', requireRole(ROLES.LIBRARIAN, ROLES.MANAGER), controller.getUserById);
 
 // Quản trị người dùng (chỉ MANAGER)
-<<<<<<< HEAD
-=======
-usersRouter.get('/', requireRole(ROLES.MANAGER), controller.listUsers);
-usersRouter.get('/borrowers/search', requireRole(ROLES.MANAGER, ROLES.LIBRARIAN), controller.searchBorrowers);
-usersRouter.get('/:id', requireRole(ROLES.MANAGER), controller.getUserById);
->>>>>>> origin/develop
 usersRouter.post('/', requireRole(ROLES.MANAGER), validate(createUserSchema), controller.createUser);
 usersRouter.patch('/:id/status', requireRole(ROLES.MANAGER), validate(updateUserStatusSchema), controller.updateUserStatus);
 usersRouter.patch('/:id/role', requireRole(ROLES.MANAGER), validate(updateUserRoleSchema), controller.updateUserRole);
