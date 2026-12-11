@@ -72,6 +72,33 @@ export const UserService = {
     };
   },
 
+  async searchBorrowers(keyword: string) {
+    const normalizedKeyword = keyword.trim().slice(0, 100);
+    if (normalizedKeyword.length < 2) return [];
+
+    return prisma.user.findMany({
+      where: {
+        isDeleted: false,
+        status: UserStatus.ACTIVE,
+        role: { in: [Role.STUDENT, Role.LECTURER] },
+        OR: [
+          { fullName: { contains: normalizedKeyword, mode: 'insensitive' } },
+          { email: { contains: normalizedKeyword, mode: 'insensitive' } },
+          { studentOrStaffCode: { contains: normalizedKeyword, mode: 'insensitive' } },
+        ],
+      },
+      take: 10,
+      orderBy: { fullName: 'asc' },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        role: true,
+        studentOrStaffCode: true,
+      },
+    });
+  },
+
   async create(
     dto: {
       email: string;

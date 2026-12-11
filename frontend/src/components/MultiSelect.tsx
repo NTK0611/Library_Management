@@ -5,9 +5,10 @@ interface MultiSelectProps {
   options: Array<{ id: string; label: string }>
   value: string[]
   onChange: (value: string[]) => void
+  disabled?: boolean
 }
 
-export default function MultiSelect({ label, options, value, onChange }: MultiSelectProps) {
+export default function MultiSelect({ label, options, value, onChange, disabled = false }: MultiSelectProps) {
   const update = (id: string, event: ChangeEvent<HTMLInputElement>) => {
     onChange(event.target.checked ? [...value, id] : value.filter((item) => item !== id))
   }
@@ -21,6 +22,7 @@ export default function MultiSelect({ label, options, value, onChange }: MultiSe
             <input
               type="checkbox"
               checked={value.includes(option.id)}
+              disabled={disabled}
               onChange={(event) => update(option.id, event)}
             />
             {option.label}

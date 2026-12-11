@@ -13,6 +13,16 @@ export const listUsers = async (req: Request, res: Response, next: NextFunction)
   }
 };
 
+export const searchBorrowers = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const keyword = typeof req.query.keyword === 'string' ? req.query.keyword : '';
+    const items = await UserService.searchBorrowers(keyword);
+    res.json({ success: true, items });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const getUserById = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const data = await UserService.getProfile(String(req.params.id));

@@ -8,7 +8,7 @@ import FormField from '../../components/FormField';
 import { useAuth } from '../../context/useAuth';
 import '../../styles/ui.css';
 
-const MIN_PASSWORD = 6;
+const MIN_PASSWORD = 8;
 
 export default function RegisterPage() {
   const { user } = useAuth();

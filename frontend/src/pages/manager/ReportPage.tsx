@@ -5,6 +5,7 @@ import type { ReportSummary, TopBookFilters, TopBookReport } from '../../api/rep
 import ErrorMessage from '../../components/ErrorMessage'
 import Loading from '../../components/Loading'
 import Navbar from '../../components/Navbar'
+import { getErrorMessage } from '../../api/apiError'
 
 export default function ReportPage() {
   const [summary, setSummary] = useState<ReportSummary | null>(null)
@@ -29,9 +30,9 @@ export default function ReportPage() {
           setTopBooks(topBooksResult)
           setError('')
         }
-      } catch {
+      } catch (loadError) {
         if (active) {
-          setError('Unable to load report data. Confirm your manager account has access to reports.')
+          setError(getErrorMessage(loadError))
           setSummary(null)
           setTopBooks([])
         }
