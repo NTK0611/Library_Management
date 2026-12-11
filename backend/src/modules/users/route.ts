@@ -21,6 +21,7 @@ usersRouter.put('/me', validate(updateProfileSchema), controller.updateMyProfile
 
 // Tra cứu người dùng (LIBRARIAN cần tìm bạn đọc khi lập phiếu mượn; MANAGER quản trị đầy đủ)
 usersRouter.get('/', requireRole(ROLES.LIBRARIAN, ROLES.MANAGER), controller.listUsers);
+usersRouter.get('/borrowers/search', requireRole(ROLES.LIBRARIAN, ROLES.MANAGER), controller.searchBorrowers);
 usersRouter.get('/:id', requireRole(ROLES.LIBRARIAN, ROLES.MANAGER), controller.getUserById);
 
 // Quản trị người dùng (chỉ MANAGER)
