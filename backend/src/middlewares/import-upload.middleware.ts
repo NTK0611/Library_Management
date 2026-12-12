@@ -30,6 +30,10 @@ export const importUpload = multer({
   },
 });
 
+/**
+ * Parses a single `.csv` or `.xlsx` file upload (up to 5 MB) in memory and normalizes Multer
+ * failures into structured 400 `AppError` responses.
+ */
 export const importUploadSingle = (req: Request, res: Response, next: NextFunction): void => {
   importUpload.single('file')(req, res, (err: unknown) => {
     if (!err) {

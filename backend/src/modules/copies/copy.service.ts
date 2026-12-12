@@ -79,7 +79,7 @@ export const CopyService = {
   },
 
   /**
-   * Tra cứu nhanh bản sao khi thủ thư quét barcode (USB / Camera)
+   * Looks up an active physical book copy by barcode for USB or camera scanner workflows.
    */
   async findByBarcode(code: string) {
     const barcode = code.trim();
@@ -272,8 +272,8 @@ export const CopyService = {
   },
 
   /**
-   * Soft Delete bản sao khi đã có lịch sử giao dịch (borrow_details / reservations),
-   * chặn xóa 409 nếu đang được mượn (BORROWED) hoặc đang giữ (RESERVED).
+   * Deletes a book copy (soft-delete when borrow/reservation history exists, hard-delete otherwise).
+   * Rejects with 409 CONFLICT if the copy is currently BORROWED or RESERVED.
    */
   async remove(id: string, actorUserId: string, ipAddress?: string) {
     const existing = await prisma.bookCopy.findUnique({

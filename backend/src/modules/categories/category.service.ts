@@ -158,7 +158,7 @@ export const CategoryService = {
   },
 
   /**
-   * Soft Delete thể loại — trả về 409 CONFLICT nếu vẫn còn đầu sách đang hoạt động liên kết
+   * Soft-deletes a category. Rejects with 409 CONFLICT if active books are still linked to it.
    */
   async remove(id: string, actorUserId: string, ipAddress?: string) {
     const existing = await prisma.category.findUnique({ where: { id } });

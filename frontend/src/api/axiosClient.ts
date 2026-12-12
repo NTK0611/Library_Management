@@ -9,6 +9,7 @@ const refreshApi = axios.create({ baseURL: API_BASE_URL });
 
 type RetryableConfig = InternalAxiosRequestConfig & { _retry?: boolean };
 
+// Shared in-flight refresh promise so concurrent 401 responses trigger only one /auth/refresh call.
 let refreshRequest: Promise<string> | null = null;
 
 function clearSession() {
@@ -30,6 +31,7 @@ api.interceptors.response.use(
     const url = config?.url ?? '';
     const isAuthRequest = ['/auth/login', '/auth/register', '/auth/refresh'].some((path) => url.includes(path));
 
+    // Skip refresh on auth endpoints or requests already retried once to prevent infinite loops.
     if (error.response?.status !== 401 || !config || isAuthRequest || config._retry) {
       return Promise.reject(error);
     }

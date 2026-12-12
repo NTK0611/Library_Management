@@ -1,5 +1,8 @@
 import axios from 'axios';
 
+/**
+ * Extracts a user-friendly error message from an Axios or unknown runtime error.
+ */
 export function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
     const message = error.response?.data?.message;

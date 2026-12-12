@@ -14,6 +14,9 @@ const tokensFor = (user: { id: string; email: string; role: 'STUDENT' | 'LECTURE
   refreshToken: signRefreshToken({ id: user.id, email: user.email, role: user.role }),
 });
 
+/**
+ * Registers a new user account with a bcrypt-hashed password (cost factor 12) and issues JWT tokens.
+ */
 export async function register(dto: RegisterDto) {
   const normalizedEmail = dto.email.trim().toLowerCase();
   if (await findByEmail(normalizedEmail)) throw new AppError(409, ErrorCode.CONFLICT, 'Email is already registered');
@@ -27,6 +30,9 @@ export async function register(dto: RegisterDto) {
   return { user: publicUser(user), ...tokensFor(user) };
 }
 
+/**
+ * Authenticates an active, non-deleted user and returns a fresh access/refresh token pair.
+ */
 export async function login(dto: LoginDto) {
   const user = await findByEmail(dto.email);
   if (!user || user.isDeleted || user.status !== 'ACTIVE' || !(await bcrypt.compare(dto.password, user.password))) {
@@ -35,6 +41,9 @@ export async function login(dto: LoginDto) {
   return { user: publicUser(user), ...tokensFor(user) };
 }
 
+/**
+ * Verifies a refresh token, confirms the account is still active, and rotates the token pair.
+ */
 export async function refreshToken(token: string) {
   try {
     const payload = verifyRefreshToken(token);

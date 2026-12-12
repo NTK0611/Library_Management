@@ -7,9 +7,9 @@ import { SETTING_KEYS, SettingService } from '../modules/settings/setting.servic
 import { dateUtils, VN_TIMEZONE } from '../utils/date.util';
 
 /**
- * Tự động hủy các lượt giữ sách đặt trước (READY) đã quá expiresAt,
- * chuyển bản sao cho người đứng đầu hàng đợi PENDING tiếp theo (hoặc trả bản sao về AVAILABLE),
- * ghi AuditLog và gửi email thông báo.
+ * Expires overdue `READY` reservations past `expiresAt`, reassigns the freed copy to the next
+ * `PENDING` reservation in FIFO order (or releases it to `AVAILABLE`), writes audit logs,
+ * and dispatches notification emails outside the database transaction.
  */
 export async function runReservationExpireJob(): Promise<{
   expiredCount: number;
@@ -48,7 +48,7 @@ export async function runReservationExpireJob(): Promise<{
     let didExpire = false;
 
     await prisma.$transaction(async (tx) => {
-      // 1. Atomic check-and-update: chỉ đánh dấu hết hạn nếu reservation vẫn đang ở trạng thái READY
+      // 1. Atomic check-and-update: only expire if the reservation is still READY.
       const claimed = await tx.reservation.updateMany({
         where: { id: resv.id, status: ReservationStatus.READY },
         data: { status: ReservationStatus.EXPIRED },
@@ -62,7 +62,7 @@ export async function runReservationExpireJob(): Promise<{
         details: { userId: resv.userId, bookId: resv.bookId, copyId: resv.copyId },
       });
 
-      // 2. Xử lý bản sao vừa giải phóng: đọc lại bản sao trong transaction để tránh race condition
+      // 2. Re-read the held copy inside the transaction to prevent concurrent reassignment races.
       if (resv.copyId) {
         const liveCopy = await tx.bookCopy.findUnique({
           where: { id: resv.copyId },
@@ -136,7 +136,7 @@ export async function runReservationExpireJob(): Promise<{
 
     expiredCount += 1;
 
-    // 3. Gửi email thông báo ngoài transaction
+    // 3. Dispatch email notifications after the transaction commits.
     await NotificationService.sendReservationExpired({
       userId: resv.user.id,
       email: resv.user.email,
@@ -161,8 +161,10 @@ export async function runReservationExpireJob(): Promise<{
   return { expiredCount, reassignedCount, releasedCount };
 }
 
+/**
+ * Schedules the reservation expiration job hourly on the hour (Asia/Ho_Chi_Minh time).
+ */
 export const scheduleReservationExpireJob = () => {
-  // Chạy mỗi giờ vào phút thứ 0 theo giờ Việt Nam
   return cron.schedule(
     '0 * * * *',
     async () => {

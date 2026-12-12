@@ -15,8 +15,8 @@ export type AuditListQuery = {
 
 export const AuditService = {
   /**
-   * Chữ ký chuẩn dùng chung giữa Sỹ & Kiệt:
-   * AuditService.log(userId, action, entityType, entityId, tx)
+   * Records an immutable audit trail entry for a system or user action.
+   * Accepts an optional Prisma transaction client so logging participates in the caller's transaction.
    */
   async log(
     userId: string | null | undefined,
@@ -39,6 +39,9 @@ export const AuditService = {
     });
   },
 
+  /**
+   * Returns paginated audit log entries filtered by actor, action, entity type, and date range.
+   */
   async list(query: AuditListQuery) {
     const page = Math.max(1, Number(query.page ?? 1));
     const limit = Math.min(100, Math.max(1, Number(query.limit ?? 20)));

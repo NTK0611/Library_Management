@@ -455,7 +455,7 @@ async function main(): Promise<void> {
     }
 
     // 6d. Seed 12 Reservations (PENDING, READY, FULFILLED, EXPIRED, CANCELLED)
-    // Tất cả PENDING reservations đều gắn vào các đầu sách đã hết bản sao AVAILABLE (bookRecords[0..4])
+    // All PENDING reservations target books whose copies are fully checked out (bookRecords[0..4]).
     const readyCopy1 = allCopies[30];
     const readyCopy2 = allCopies[31];
     await prisma.bookCopy.updateMany({
@@ -516,7 +516,7 @@ async function main(): Promise<void> {
     });
     await prisma.auditLog.createMany({ data: auditData });
 
-    // 6f. Seed sample Notification Logs (refId khớp với NotificationService: reservationId / borrowDetailId)
+    // 6f. Seed sample Notification Logs (refId matches NotificationService: reservationId / borrowDetailId)
     await prisma.notificationLog.createMany({
       data: [
         {

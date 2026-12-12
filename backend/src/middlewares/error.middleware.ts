@@ -5,6 +5,10 @@ import { AppError } from '../common/errors/app-error';
 import { ErrorCode } from '../common/errors/error-code';
 import { env } from '../config/env.config';
 
+/**
+ * Global Express error handler translating AppError, malformed JSON, Multer, and Prisma errors
+ * into structured JSON responses while hiding stack/internal details in production.
+ */
 export const errorMiddleware: ErrorRequestHandler = (error, req, res, _next) => {
   if (error instanceof AppError) {
     res.status(error.statusCode).json({ message: error.message, errorCode: error.errorCode });
