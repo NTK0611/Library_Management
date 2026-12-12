@@ -3,6 +3,7 @@ import { prisma } from '../../database/prisma.client';
 import { AppError } from '../../common/errors/app-error';
 import { ErrorCode } from '../../common/errors/error-code';
 import { AuditService } from '../audit-logs/audit.service';
+import { NotificationService } from '../notifications/notification.service';
 import { SettingService } from '../settings/setting.service';
 import { CreateReservationDto, ReservationListQuery } from './reservation.dto';
 
@@ -12,6 +13,10 @@ const reservationInclude = {
   copy: { select: { id: true, barcode: true, shelfLocation: true } },
 } satisfies Prisma.ReservationInclude;
 
+/**
+ * Enqueues a reader into a book's FIFO reservation queue when all GOOD copies are currently
+ * checked out or reserved, preventing duplicate active reservations per user/book.
+ */
 export async function createReservation(memberId: string, dto: CreateReservationDto) {
   return prisma.$transaction(async (tx) => {
     const book = await tx.book.findUnique({
@@ -32,6 +37,19 @@ export async function createReservation(memberId: string, dto: CreateReservation
         400,
         ErrorCode.BOOK_IS_AVAILABLE,
         'Book is currently available. Please borrow it directly.',
+      );
+    }
+    const hasReservableCopy = book.copies.some(
+      (copy) =>
+        copy.conditionStatus === 'GOOD' &&
+        (copy.availabilityStatus === AvailabilityStatus.BORROWED ||
+          copy.availabilityStatus === AvailabilityStatus.RESERVED),
+    );
+    if (!hasReservableCopy) {
+      throw new AppError(
+        422,
+        ErrorCode.BOOK_UNAVAILABLE,
+        'This book has no copy that can be reserved',
       );
     }
 
@@ -71,12 +89,16 @@ export async function createReservation(memberId: string, dto: CreateReservation
   });
 }
 
+/**
+ * Cancels a PENDING or READY reservation. If a copy was being held, atomically reassigns it
+ * to the next active PENDING reader in FIFO order or releases it back to AVAILABLE.
+ */
 export async function cancelReservation(
   memberId: string,
   reservationId: string,
   requesterRole: string,
 ) {
-  return prisma.$transaction(async (tx) => {
+  const { updatedReservation, readyNotification } = await prisma.$transaction(async (tx) => {
     const reservation = await tx.reservation.findUnique({
       where: { id: reservationId },
       include: { copy: true },
@@ -99,49 +121,89 @@ export async function cancelReservation(
       );
     }
 
-    if (reservation.status === 'READY' && reservation.copyId) {
+    const heldCopyId = reservation.status === 'READY' ? reservation.copyId : null;
+    const now = new Date();
+    const updatedReservation = await tx.reservation.update({
+      where: { id: reservationId },
+      data: { status: 'CANCELLED', cancelledAt: now },
+      include: reservationInclude,
+    });
+    let readyNotification: Parameters<typeof NotificationService.sendReservationReady>[0] | null =
+      null;
+
+    if (heldCopyId) {
       const nextReservation = await tx.reservation.findFirst({
         where: {
           bookId: reservation.bookId,
           status: 'PENDING',
-          id: { not: reservationId },
+          user: { status: 'ACTIVE', isDeleted: false },
         },
         orderBy: { createdAt: 'asc' },
+        include: {
+          user: { select: { id: true, email: true, fullName: true } },
+          book: { select: { title: true } },
+        },
       });
       if (nextReservation) {
         const holdDays = await SettingService.getNumber('RESERVE_HOLD_DAYS', tx);
-        const now = new Date();
-        await tx.reservation.update({
-          where: { id: nextReservation.id },
+        const expiresAt = new Date(now.getTime() + holdDays * 24 * 60 * 60 * 1000);
+        // Guard against concurrent claim of the same PENDING reservation.
+        const assigned = await tx.reservation.updateMany({
+          where: { id: nextReservation.id, status: 'PENDING' },
           data: {
             status: 'READY',
-            copyId: reservation.copyId,
+            copyId: heldCopyId,
             readyAt: now,
-            expiresAt: new Date(now.getTime() + holdDays * 24 * 60 * 60 * 1000),
+            expiresAt,
           },
         });
-        await tx.bookCopy.update({
-          where: { id: reservation.copyId },
-          data: { availabilityStatus: AvailabilityStatus.RESERVED },
-        });
+        if (assigned.count === 1) {
+          const copy = await tx.bookCopy.update({
+            where: { id: heldCopyId },
+            data: { availabilityStatus: AvailabilityStatus.RESERVED },
+            select: { barcode: true },
+          });
+          readyNotification = {
+            userId: nextReservation.user.id,
+            email: nextReservation.user.email,
+            fullName: nextReservation.user.fullName,
+            reservationId: nextReservation.id,
+            bookTitle: nextReservation.book.title,
+            barcode: copy.barcode,
+            expiresAt,
+          };
+        } else {
+          await tx.bookCopy.update({
+            where: { id: heldCopyId },
+            data: { availabilityStatus: AvailabilityStatus.AVAILABLE },
+          });
+        }
       } else {
         await tx.bookCopy.update({
-          where: { id: reservation.copyId },
+          where: { id: heldCopyId },
           data: { availabilityStatus: AvailabilityStatus.AVAILABLE },
         });
       }
     }
 
-    const updatedReservation = await tx.reservation.update({
-      where: { id: reservationId },
-      data: { status: 'CANCELLED', cancelledAt: new Date() },
-      include: reservationInclude,
-    });
     await AuditService.log(memberId, 'CANCEL_RESERVATION', 'RESERVATION', reservationId, tx);
-    return updatedReservation;
+    return { updatedReservation, readyNotification };
   });
+
+  if (readyNotification) {
+    try {
+      await NotificationService.sendReservationReady(readyNotification);
+    } catch (error) {
+      console.error('Failed to send reservation-ready notification', error);
+    }
+  }
+  return updatedReservation;
 }
 
+/**
+ * Lists paginated reservations and computes live FIFO `queuePosition` values for PENDING entries
+ * in a single batched query per page.
+ */
 export async function getAll(query: ReservationListQuery) {
   const where: Prisma.ReservationWhereInput = {
     ...(query.userId && { userId: query.userId }),
@@ -196,6 +258,9 @@ export async function getAll(query: ReservationListQuery) {
   return { items, total, page: query.page, limit: query.limit };
 }
 
+/**
+ * Lists paginated reservations belonging to the authenticated reader.
+ */
 export async function getMyReservations(
   memberId: string,
   query: Pick<ReservationListQuery, 'page' | 'limit'>,

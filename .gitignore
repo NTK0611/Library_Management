@@ -1,14 +1,21 @@
 node_modules/
 dist/
 .env
+.env.local
 *.log
+*.tsbuildinfo
 .DS_Store
+.vscode/
+.idea/
 
 backend/node_modules/
 backend/dist/
 backend/.env
+backend/uploads/
 
 frontend/node_modules/
 frontend/dist/
 frontend/.env
+frontend/.env.local
 
+database/backup/*.sql

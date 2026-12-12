@@ -5,8 +5,8 @@ import { ErrorCode } from '../../common/errors/error-code';
 import { CreateBookDto, UpdateBookDto } from './book.dto';
 
 const bookInclude = {
-  bookCategories: { include: { category: true } },
-  bookAuthors: { include: { author: true } },
+  bookCategories: { where: { category: { isDeleted: false } }, include: { category: true } },
+  bookAuthors: { where: { author: { isDeleted: false } }, include: { author: true } },
   copies: { where: { isDeleted: false } },
 } satisfies Prisma.BookInclude;
 
@@ -139,7 +139,7 @@ export async function update(id: string, dto: UpdateBookDto) {
   });
 }
 
-export async function softDelete(id: string) {
+export async function softDelete(id: string, deletedById?: string) {
   const activeBorrowedCopies = await prisma.bookCopy.count({
     where: { bookId: id, availabilityStatus: 'BORROWED', isDeleted: false },
   });
@@ -149,7 +149,11 @@ export async function softDelete(id: string) {
 
   return prisma.book.update({
     where: { id },
-    data: { isDeleted: true, deletedAt: new Date() },
+    data: {
+      isDeleted: true,
+      deletedAt: new Date(),
+      ...(deletedById && { deletedById }),
+    },
     include: bookInclude,
   });
 }

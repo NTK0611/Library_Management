@@ -1,16 +1,8 @@
-import { createContext, useContext, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import {authApi} from "../api/authApi";
 import type { LoginInput, User } from "../types";
-
-interface AuthContextValue {
-  user: User | null;
-  token: string | null;
-  login: (input: LoginInput) => Promise<User>;
-  logout: () => void;
-}
-
-const AuthContext = createContext<AuthContextValue | null>(null);
+import { AuthContext } from './auth-context'
 
 function readSession(): { user: User | null; token: string | null } {
     try {
@@ -28,30 +20,31 @@ function readSession(): { user: User | null; token: string | null } {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-    const [session, setSession] = useState(readSession());
+    const [session, setSession] = useState(readSession);
     const login = async (input: LoginInput) => {
-        const { user, token } = await authApi.login(input);
+        const { user, accessToken, refreshToken } = await authApi.login(input);
         localStorage.setItem("user", JSON.stringify(user));
-        localStorage.setItem("token", token);
-        setSession({ user, token });
+        localStorage.setItem("token", accessToken);
+        localStorage.setItem("refreshToken", refreshToken);
+        setSession({ user, token: accessToken });
         return user;
+    };
+
+    const updateUser = (user: User) => {
+        localStorage.setItem("user", JSON.stringify(user));
+        setSession((current) => ({ ...current, user }));
     };
 
     const logout = () => {
         localStorage.removeItem("user");
         localStorage.removeItem("token");
+        localStorage.removeItem("refreshToken");
         setSession({ user: null, token: null });
     };
 
     return (
-        <AuthContext.Provider value={{ user: session.user, token: session.token, login, logout }}>
+        <AuthContext.Provider value={{ user: session.user, token: session.token, login, updateUser, logout }}>
             {children}
         </AuthContext.Provider>
     );
-}
-
-export function useAuth() {
-    const ctx = useContext(AuthContext);
-    if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
-    return ctx;
 }

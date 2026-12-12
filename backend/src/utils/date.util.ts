@@ -2,10 +2,10 @@ export const VN_TIMEZONE = 'Asia/Ho_Chi_Minh';
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Trả về thời điểm hiện tại */
+/** Returns the current timestamp. */
 export const nowVN = (): Date => new Date();
 
-/** Định dạng ngày theo chuẩn YYYY-MM-DD ở múi giờ Việt Nam (Asia/Ho_Chi_Minh) */
+/** Formats a date as `YYYY-MM-DD` in Vietnam time (`Asia/Ho_Chi_Minh`) for deduplication keys. */
 export const formatPeriodKeyVN = (date: Date = new Date()): string => {
   const vnDate = new Date(date.getTime() + VN_OFFSET_MS);
   const year = vnDate.getUTCFullYear();
@@ -14,7 +14,7 @@ export const formatPeriodKeyVN = (date: Date = new Date()): string => {
   return `${year}-${month}-${day}`;
 };
 
-/** Định dạng ngày giờ dễ đọc theo múi giờ Việt Nam (dd/MM/yyyy HH:mm) */
+/** Formats a timestamp as `dd/MM/yyyy HH:mm` in Vietnam time (`Asia/Ho_Chi_Minh`). */
 export const formatVNDateTime = (date: Date): string => {
   return new Intl.DateTimeFormat('vi-VN', {
     timeZone: VN_TIMEZONE,
@@ -27,7 +27,7 @@ export const formatVNDateTime = (date: Date): string => {
   }).format(date);
 };
 
-/** Định dạng chỉ ngày theo múi giờ Việt Nam (dd/MM/yyyy) */
+/** Formats a date as `dd/MM/yyyy` in Vietnam time (`Asia/Ho_Chi_Minh`). */
 export const formatVNDate = (date: Date): string => {
   return new Intl.DateTimeFormat('vi-VN', {
     timeZone: VN_TIMEZONE,
@@ -37,24 +37,24 @@ export const formatVNDate = (date: Date): string => {
   }).format(date);
 };
 
-/** Lấy 00:00:00.000 của ngày đó theo giờ Việt Nam (trả về Date UTC tương ứng) */
+/** Returns the UTC Date corresponding to `00:00:00.000` in Vietnam time for the given date. */
 export const startOfDayVN = (date: Date = new Date()): Date => {
   const vnDate = new Date(date.getTime() + VN_OFFSET_MS);
   const startUtcMs = Date.UTC(vnDate.getUTCFullYear(), vnDate.getUTCMonth(), vnDate.getUTCDate()) - VN_OFFSET_MS;
   return new Date(startUtcMs);
 };
 
-/** Lấy 23:59:59.999 của ngày đó theo giờ Việt Nam (trả về Date UTC tương ứng) */
+/** Returns the UTC Date corresponding to `23:59:59.999` in Vietnam time for the given date. */
 export const endOfDayVN = (date: Date = new Date()): Date => {
   return new Date(startOfDayVN(date).getTime() + DAY_MS - 1);
 };
 
-/** Cộng/trừ số ngày */
+/** Adds (or subtracts) the specified number of calendar days. */
 export const addDaysVN = (date: Date, days: number): Date => {
   return new Date(date.getTime() + days * DAY_MS);
 };
 
-/** Số ngày chênh lệch (làm tròn lên, tối thiểu 0) giữa 2 mốc thời gian (to - from) */
+/** Computes whole days elapsed between `from` and `to` (rounded up, minimum 0). */
 export const diffDaysVN = (from: Date, to: Date): number => {
   const diff = to.getTime() - from.getTime();
   if (diff <= 0) return 0;

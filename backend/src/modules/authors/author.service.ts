@@ -9,14 +9,17 @@ export const AuthorService = {
     const page = Math.max(1, Number(query.page ?? 1));
     const limit = Math.min(100, Math.max(1, Number(query.limit ?? 20)));
 
-    const where: Prisma.AuthorWhereInput = query.keyword
-      ? {
-          OR: [
-            { name: { contains: query.keyword, mode: 'insensitive' } },
-            { nationality: { contains: query.keyword, mode: 'insensitive' } },
-          ],
-        }
-      : {};
+    const where: Prisma.AuthorWhereInput = {
+      isDeleted: false,
+      ...(query.keyword
+        ? {
+            OR: [
+              { name: { contains: query.keyword, mode: 'insensitive' } },
+              { nationality: { contains: query.keyword, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
 
     const [authors, total] = await Promise.all([
       prisma.author.findMany({
@@ -59,10 +62,16 @@ export const AuthorService = {
     const author = await prisma.author.findUnique({
       where: { id },
       include: {
-        _count: { select: { bookAuthors: true } },
+        _count: {
+          select: {
+            bookAuthors: { where: { book: { isDeleted: false } } },
+          },
+        },
       },
     });
-    if (!author) throw new AppError(404, ErrorCode.NOT_FOUND, 'Author not found');
+    if (!author || author.isDeleted) {
+      throw new AppError(404, ErrorCode.NOT_FOUND, 'Author not found');
+    }
     return {
       ...author,
       bookCount: author._count.bookAuthors,
@@ -91,7 +100,9 @@ export const AuthorService = {
     ipAddress?: string,
   ) {
     const existing = await prisma.author.findUnique({ where: { id } });
-    if (!existing) throw new AppError(404, ErrorCode.NOT_FOUND, 'Author not found');
+    if (!existing || existing.isDeleted) {
+      throw new AppError(404, ErrorCode.NOT_FOUND, 'Author not found');
+    }
 
     return prisma.$transaction(async (tx) => {
       const updated = await tx.author.update({ where: { id }, data: dto });
@@ -103,26 +114,40 @@ export const AuthorService = {
     });
   },
 
+  /**
+   * Soft-deletes an author. Rejects with 409 CONFLICT if active books are still linked to them.
+   */
   async remove(id: string, actorUserId: string, ipAddress?: string) {
     const existing = await prisma.author.findUnique({ where: { id } });
-    if (!existing) throw new AppError(404, ErrorCode.NOT_FOUND, 'Author not found');
+    if (!existing || existing.isDeleted) {
+      throw new AppError(404, ErrorCode.NOT_FOUND, 'Author not found');
+    }
 
-    const linkedBooksCount = await prisma.bookAuthor.count({ where: { authorId: id } });
+    const linkedBooksCount = await prisma.bookAuthor.count({
+      where: { authorId: id, book: { isDeleted: false } },
+    });
     if (linkedBooksCount > 0) {
       throw new AppError(
         409,
         ErrorCode.CONFLICT,
-        `Cannot delete author "${existing.name}" because they are still linked to ${linkedBooksCount} book(s)`,
+        `Cannot delete author "${existing.name}" because they are still linked to ${linkedBooksCount} active book(s)`,
       );
     }
 
     return prisma.$transaction(async (tx) => {
-      await tx.author.delete({ where: { id } });
-      await AuditService.log(actorUserId, 'DELETE_AUTHOR', 'AUTHOR', id, tx, {
+      await tx.author.update({
+        where: { id },
+        data: {
+          isDeleted: true,
+          deletedAt: new Date(),
+          deletedById: actorUserId,
+        },
+      });
+      await AuditService.log(actorUserId, 'SOFT_DELETE_AUTHOR', 'AUTHOR', id, tx, {
         details: { name: existing.name },
         ipAddress,
       });
-      return { id, deleted: true };
+      return { id, deleted: true, softDeleted: true };
     });
   },
 };

@@ -172,21 +172,26 @@ async function main(): Promise<void> {
   const usersByEmail = new Map<string, { id: string; email: string; role: Role }>();
   for (const u of userSeeds) {
     const status = u.status ?? UserStatus.ACTIVE;
-    const record = await prisma.user.upsert({
-      where: { email: u.email },
-      update: { fullName: u.fullName, role: u.role, status, isActive: status === UserStatus.ACTIVE },
-      create: {
-        email: u.email,
-        password: defaultPasswordHash,
-        fullName: u.fullName,
-        phone: u.phone,
-        studentOrStaffCode: u.studentOrStaffCode,
-        address: u.address,
-        role: u.role,
-        status,
-        isActive: status === UserStatus.ACTIVE,
-      },
+    const existing = await prisma.user.findFirst({
+      where: { email: u.email, isDeleted: false },
     });
+    const record = existing
+      ? await prisma.user.update({
+          where: { id: existing.id },
+          data: { fullName: u.fullName, role: u.role, status },
+        })
+      : await prisma.user.create({
+          data: {
+            email: u.email,
+            password: defaultPasswordHash,
+            fullName: u.fullName,
+            phone: u.phone,
+            studentOrStaffCode: u.studentOrStaffCode,
+            address: u.address,
+            role: u.role,
+            status,
+          },
+        });
     usersByEmail.set(record.email, { id: record.id, email: record.email, role: record.role });
   }
 
@@ -202,18 +207,22 @@ async function main(): Promise<void> {
   // 3. Seed 8 Categories
   const categoryRecords: Array<{ id: string }> = [];
   for (const c of CATEGORIES) {
-    const rec = await prisma.category.upsert({
-      where: { slug: c.slug },
-      update: { name: c.name, description: c.description },
-      create: c,
+    const existing = await prisma.category.findFirst({
+      where: { slug: c.slug, isDeleted: false },
     });
+    const rec = existing
+      ? await prisma.category.update({
+          where: { id: existing.id },
+          data: { name: c.name, description: c.description },
+        })
+      : await prisma.category.create({ data: c });
     categoryRecords.push({ id: rec.id });
   }
 
   // 4. Seed 15 Authors
   const authorRecords: Array<{ id: string }> = [];
   for (const a of AUTHORS) {
-    const existing = await prisma.author.findFirst({ where: { name: a.name } });
+    const existing = await prisma.author.findFirst({ where: { name: a.name, isDeleted: false } });
     const rec = existing
       ? await prisma.author.update({ where: { id: existing.id }, data: a })
       : await prisma.author.create({ data: a });
@@ -227,50 +236,59 @@ async function main(): Promise<void> {
 
   for (let bIdx = 0; bIdx < BOOKS.length; bIdx++) {
     const b = BOOKS[bIdx];
-    const book = await prisma.book.upsert({
-      where: { isbn: b.isbn },
-      update: {
-        title: b.title,
-        publisher: b.publisher,
-        publishYear: b.publishYear,
-        language: b.language,
-        pages: b.pages,
-        description: b.description,
-      },
-      create: {
-        isbn: b.isbn,
-        title: b.title,
-        publisher: b.publisher,
-        publishYear: b.publishYear,
-        language: b.language,
-        pages: b.pages,
-        description: b.description,
-        bookCategories: {
-          create: b.categories.map((ci) => ({ categoryId: categoryRecords[ci].id })),
-        },
-        bookAuthors: {
-          create: b.authors.map((ai) => ({ authorId: authorRecords[ai].id })),
-        },
-      },
+    const existingBook = await prisma.book.findFirst({
+      where: { isbn: b.isbn, isDeleted: false },
     });
+    const book = existingBook
+      ? await prisma.book.update({
+          where: { id: existingBook.id },
+          data: {
+            title: b.title,
+            publisher: b.publisher,
+            publishYear: b.publishYear,
+            language: b.language,
+            pages: b.pages,
+            description: b.description,
+          },
+        })
+      : await prisma.book.create({
+          data: {
+            isbn: b.isbn,
+            title: b.title,
+            publisher: b.publisher,
+            publishYear: b.publishYear,
+            language: b.language,
+            pages: b.pages,
+            description: b.description,
+            bookCategories: {
+              create: b.categories.map((ci) => ({ categoryId: categoryRecords[ci].id })),
+            },
+            bookAuthors: {
+              create: b.authors.map((ai) => ({ authorId: authorRecords[ai].id })),
+            },
+          },
+        });
     bookRecords.push({ id: book.id });
 
     const shelfPrefix = ['A', 'B', 'C', 'D', 'E', 'F'][bIdx % 6];
     for (let cIdx = 0; cIdx < b.copiesCount; cIdx++) {
       const barcode = `LIB-${String(barcodeSeq).padStart(4, '0')}`;
       barcodeSeq += 1;
-      const copy = await prisma.bookCopy.upsert({
-        where: { barcode },
-        update: {},
-        create: {
-          bookId: book.id,
-          barcode,
-          shelfLocation: `${shelfPrefix}-${String((bIdx % 10) + 1).padStart(2, '0')}-${cIdx + 1}`,
-          availabilityStatus: AvailabilityStatus.AVAILABLE,
-          conditionStatus: ConditionStatus.GOOD,
-          acquiredAt: addDays(new Date(), -(180 + bIdx * 5 + cIdx)),
-        },
+      const existingCopy = await prisma.bookCopy.findFirst({
+        where: { barcode, isDeleted: false },
       });
+      const copy =
+        existingCopy ??
+        (await prisma.bookCopy.create({
+          data: {
+            bookId: book.id,
+            barcode,
+            shelfLocation: `${shelfPrefix}-${String((bIdx % 10) + 1).padStart(2, '0')}-${cIdx + 1}`,
+            availabilityStatus: AvailabilityStatus.AVAILABLE,
+            conditionStatus: ConditionStatus.GOOD,
+            acquiredAt: addDays(new Date(), -(180 + bIdx * 5 + cIdx)),
+          },
+        }));
       allCopies.push({ id: copy.id, bookId: copy.bookId, barcode: copy.barcode });
     }
   }
@@ -383,6 +401,7 @@ async function main(): Promise<void> {
     }
 
     // 6c. 10 Currently Overdue (for v_overdue_details view & EmailJob OVERDUE demo)
+    let firstOverdueDetailId = '';
     for (let i = 0; i < 10; i++) {
       const borrower = readers[(i + 5) % readers.length];
       const librarian = librarians[i % librarians.length];
@@ -401,7 +420,7 @@ async function main(): Promise<void> {
         },
       });
 
-      await prisma.borrowDetail.create({
+      const overdueDetail = await prisma.borrowDetail.create({
         data: {
           borrowRecordId: record.id,
           copyId: copy.id,
@@ -409,6 +428,9 @@ async function main(): Promise<void> {
           status: BorrowDetailStatus.OVERDUE,
         },
       });
+      if (i === 0) {
+        firstOverdueDetailId = overdueDetail.id;
+      }
 
       await prisma.bookCopy.update({
         where: { id: copy.id },
@@ -428,11 +450,12 @@ async function main(): Promise<void> {
       });
       await prisma.bookCopy.update({
         where: { id: allCopies[107].id },
-        data: { isDeleted: true, deletedAt: addDays(now, -5), notes: 'Thanh lý sách cũ (Soft Delete)' },
+        data: { isDeleted: true, deletedAt: addDays(now, -5), deletedById: manager.id, notes: 'Thanh lý sách cũ (Soft Delete)' },
       });
     }
 
     // 6d. Seed 12 Reservations (PENDING, READY, FULFILLED, EXPIRED, CANCELLED)
+    // All PENDING reservations target books whose copies are fully checked out (bookRecords[0..4]).
     const readyCopy1 = allCopies[30];
     const readyCopy2 = allCopies[31];
     await prisma.bookCopy.updateMany({
@@ -440,9 +463,20 @@ async function main(): Promise<void> {
       data: { availabilityStatus: AvailabilityStatus.RESERVED },
     });
 
+    const readyReservation1 = await prisma.reservation.create({
+      data: {
+        userId: readers[0].id,
+        bookId: readyCopy1.bookId,
+        copyId: readyCopy1.id,
+        status: ReservationStatus.READY,
+        reservedAt: addDays(now, -5),
+        readyAt: addDays(now, -1),
+        expiresAt: addDays(now, 2),
+      },
+    });
+
     await prisma.reservation.createMany({
       data: [
-        { userId: readers[0].id, bookId: readyCopy1.bookId, copyId: readyCopy1.id, status: ReservationStatus.READY, reservedAt: addDays(now, -5), readyAt: addDays(now, -1), expiresAt: addDays(now, 2) },
         { userId: readers[1].id, bookId: readyCopy2.bookId, copyId: readyCopy2.id, status: ReservationStatus.READY, reservedAt: addDays(now, -6), readyAt: addDays(now, -4), expiresAt: addDays(now, -1) },
         { userId: readers[2].id, bookId: bookRecords[0].id, status: ReservationStatus.PENDING, reservedAt: addDays(now, -3) },
         { userId: readers[3].id, bookId: bookRecords[0].id, status: ReservationStatus.PENDING, reservedAt: addDays(now, -2) },
@@ -452,7 +486,7 @@ async function main(): Promise<void> {
         { userId: readers[7].id, bookId: bookRecords[4].id, status: ReservationStatus.FULFILLED, reservedAt: addDays(now, -25), readyAt: addDays(now, -23), fulfilledAt: addDays(now, -22) },
         { userId: readers[8].id, bookId: bookRecords[5].id, status: ReservationStatus.EXPIRED, reservedAt: addDays(now, -15), readyAt: addDays(now, -12), expiresAt: addDays(now, -9) },
         { userId: readers[9].id, bookId: bookRecords[6].id, status: ReservationStatus.CANCELLED, reservedAt: addDays(now, -10), cancelledAt: addDays(now, -9) },
-        { userId: readers[10].id, bookId: bookRecords[7].id, status: ReservationStatus.PENDING, reservedAt: addDays(now, -1) },
+        { userId: readers[10].id, bookId: bookRecords[4].id, status: ReservationStatus.PENDING, reservedAt: addDays(now, -1) },
         { userId: readers[11].id, bookId: bookRecords[8].id, status: ReservationStatus.CANCELLED, reservedAt: addDays(now, -8), cancelledAt: addDays(now, -7) },
       ],
     });
@@ -482,14 +516,14 @@ async function main(): Promise<void> {
     });
     await prisma.auditLog.createMany({ data: auditData });
 
-    // 6f. Seed sample Notification Logs
+    // 6f. Seed sample Notification Logs (refId matches NotificationService: reservationId / borrowDetailId)
     await prisma.notificationLog.createMany({
       data: [
         {
           userId: readers[0].id,
           type: NotificationType.RESERVATION_READY,
-          refId: readyCopy1.id,
-          periodKey: '2026-11-26',
+          refId: readyReservation1.id,
+          periodKey: 'READY',
           recipientEmail: readers[0].email,
           subject: '[Thư viện] Sách đặt trước đã sẵn sàng để nhận',
           status: NotificationStatus.SENT,
@@ -497,7 +531,7 @@ async function main(): Promise<void> {
         {
           userId: readers[5].id,
           type: NotificationType.OVERDUE,
-          refId: allCopies[15].id,
+          refId: firstOverdueDetailId,
           periodKey: '2026-11-26',
           recipientEmail: readers[5].email,
           subject: '[Thư viện] Thông báo sách mượn quá hạn trả',

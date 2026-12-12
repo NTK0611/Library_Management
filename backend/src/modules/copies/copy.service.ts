@@ -66,8 +66,8 @@ export const CopyService = {
       include: {
         book: {
           include: {
-            bookCategories: { include: { category: true } },
-            bookAuthors: { include: { author: true } },
+            bookCategories: { where: { category: { isDeleted: false } }, include: { category: true } },
+            bookAuthors: { where: { author: { isDeleted: false } }, include: { author: true } },
           },
         },
       },
@@ -79,17 +79,17 @@ export const CopyService = {
   },
 
   /**
-   * Tra cứu nhanh bản sao khi thủ thư quét barcode (USB / Camera)
+   * Looks up an active physical book copy by barcode for USB or camera scanner workflows.
    */
   async findByBarcode(code: string) {
     const barcode = code.trim();
-    const copy = await prisma.bookCopy.findUnique({
-      where: { barcode },
+    const copy = await prisma.bookCopy.findFirst({
+      where: { barcode, isDeleted: false },
       include: {
         book: {
           include: {
-            bookCategories: { include: { category: true } },
-            bookAuthors: { include: { author: true } },
+            bookCategories: { where: { category: { isDeleted: false } }, include: { category: true } },
+            bookAuthors: { where: { author: { isDeleted: false } }, include: { author: true } },
           },
         },
         borrowDetails: {
@@ -157,7 +157,9 @@ export const CopyService = {
       throw new AppError(404, ErrorCode.NOT_FOUND, 'Book not found');
     }
 
-    const existingBarcode = await prisma.bookCopy.findUnique({ where: { barcode: dto.barcode } });
+    const existingBarcode = await prisma.bookCopy.findFirst({
+      where: { barcode: dto.barcode, isDeleted: false },
+    });
     if (existingBarcode) {
       throw new AppError(409, ErrorCode.CONFLICT, `Barcode "${dto.barcode}" already exists`);
     }
@@ -207,6 +209,45 @@ export const CopyService = {
       throw new AppError(404, ErrorCode.NOT_FOUND, 'Book copy not found');
     }
 
+    if (
+      dto.availabilityStatus !== undefined &&
+      dto.availabilityStatus !== existing.availabilityStatus
+    ) {
+      if (
+        existing.availabilityStatus === AvailabilityStatus.BORROWED ||
+        existing.availabilityStatus === AvailabilityStatus.RESERVED
+      ) {
+        throw new AppError(
+          409,
+          ErrorCode.CONFLICT,
+          `Cannot manually change availabilityStatus while copy is ${existing.availabilityStatus}. Use the borrow/return or reservation workflow instead.`,
+        );
+      }
+      if (
+        dto.availabilityStatus === AvailabilityStatus.BORROWED ||
+        dto.availabilityStatus === AvailabilityStatus.RESERVED
+      ) {
+        throw new AppError(
+          400,
+          ErrorCode.VALIDATION_ERROR,
+          `Cannot manually set availabilityStatus to ${dto.availabilityStatus}. Use the borrow or reservation workflow instead.`,
+        );
+      }
+    }
+
+    const nextAvailability = dto.availabilityStatus ?? existing.availabilityStatus;
+    const nextCondition = dto.conditionStatus ?? existing.conditionStatus;
+    if (
+      nextAvailability === AvailabilityStatus.AVAILABLE &&
+      nextCondition !== ConditionStatus.GOOD
+    ) {
+      throw new AppError(
+        400,
+        ErrorCode.VALIDATION_ERROR,
+        `A copy with conditionStatus ${nextCondition} cannot be marked AVAILABLE`,
+      );
+    }
+
     return prisma.$transaction(async (tx) => {
       const updated = await tx.bookCopy.update({
         where: { id },
@@ -231,8 +272,8 @@ export const CopyService = {
   },
 
   /**
-   * Soft Delete bản sao khi đã có lịch sử giao dịch (borrow_details / reservations),
-   * chặn xóa 409 nếu đang được mượn (BORROWED) hoặc đang giữ (RESERVED).
+   * Deletes a book copy (soft-delete when borrow/reservation history exists, hard-delete otherwise).
+   * Rejects with 409 CONFLICT if the copy is currently BORROWED or RESERVED.
    */
   async remove(id: string, actorUserId: string, ipAddress?: string) {
     const existing = await prisma.bookCopy.findUnique({
@@ -262,7 +303,7 @@ export const CopyService = {
       if (hasHistory) {
         const softDeleted = await tx.bookCopy.update({
           where: { id },
-          data: { isDeleted: true, deletedAt: new Date() },
+          data: { isDeleted: true, deletedAt: new Date(), deletedById: actorUserId },
         });
         await AuditService.log(actorUserId, 'SOFT_DELETE_COPY', 'BOOK_COPY', id, tx, {
           details: { barcode: existing.barcode, mode: 'SOFT_DELETE' },

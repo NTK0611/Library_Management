@@ -15,6 +15,9 @@ const fineInclude = {
   collectedBy: { select: { id: true, fullName: true, email: true } },
 } satisfies Prisma.FineInclude;
 
+/**
+ * Lists paginated fines, automatically scoping results to the caller for reader roles.
+ */
 export async function getAll(
   query: FineListQuery,
   requesterId: string,
@@ -41,6 +44,9 @@ export async function getAll(
   return { items, total, page: query.page, limit: query.limit };
 }
 
+/**
+ * Lists paginated fines belonging to the authenticated reader.
+ */
 export async function getMyFines(memberId: string, query: Pick<FineListQuery, 'page' | 'limit'>) {
   return getAll(
     { ...query, userId: memberId },
@@ -49,6 +55,9 @@ export async function getMyFines(memberId: string, query: Pick<FineListQuery, 'p
   );
 }
 
+/**
+ * Marks an unpaid fine as paid inside a transaction and records a `PAY_FINE` audit entry.
+ */
 export async function payFine(librarianId: string, fineId: string) {
   return prisma.$transaction(async (tx) => {
     const fine = await tx.fine.findUnique({

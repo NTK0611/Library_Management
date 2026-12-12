@@ -3,6 +3,9 @@ import { z } from 'zod';
 import { AppError } from '../common/errors/app-error';
 import { ErrorCode } from '../common/errors/error-code';
 
+/**
+ * Express middleware factory validating and replacing `req.body` using a Zod schema.
+ */
 export const validate = (schema: z.ZodType) =>
   (req: Request, _res: Response, next: NextFunction): void => {
     const result = schema.safeParse(req.body);
