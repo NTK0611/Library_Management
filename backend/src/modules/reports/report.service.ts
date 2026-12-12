@@ -2,6 +2,10 @@ import { AvailabilityStatus, Prisma, ReservationStatus, Role, UserStatus } from 
 import { prisma } from '../../database/prisma.client';
 
 export const ReportService = {
+  /**
+   * Aggregates system-wide KPIs (books, copies, active users, borrows, fines, and reservations)
+   * in parallel for the manager reporting dashboard.
+   */
   async getSummary() {
     const now = new Date();
 
@@ -111,11 +115,15 @@ export const ReportService = {
     };
   },
 
+  /**
+   * Ranks the most borrowed active books within an optional date window using SQL-level aggregation.
+   */
   async getTopBooks(query: { limit?: number; from?: Date | string; to?: Date | string }) {
     const limit = Math.min(50, Math.max(1, Number(query.limit ?? 10)));
     const fromDate = query.from ? (query.from instanceof Date ? query.from : new Date(query.from)) : undefined;
     const toDate = query.to ? (query.to instanceof Date ? query.to : new Date(query.to)) : undefined;
 
+    // Aggregate borrow counts directly in PostgreSQL using parameterized Prisma.sql fragments.
     const conditions: Prisma.Sql[] = [Prisma.sql`b.is_deleted = FALSE`];
     if (fromDate) conditions.push(Prisma.sql`br.borrow_date >= ${fromDate}`);
     if (toDate) conditions.push(Prisma.sql`br.borrow_date <= ${toDate}`);

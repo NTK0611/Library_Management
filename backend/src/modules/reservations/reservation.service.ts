@@ -13,6 +13,10 @@ const reservationInclude = {
   copy: { select: { id: true, barcode: true, shelfLocation: true } },
 } satisfies Prisma.ReservationInclude;
 
+/**
+ * Enqueues a reader into a book's FIFO reservation queue when all GOOD copies are currently
+ * checked out or reserved, preventing duplicate active reservations per user/book.
+ */
 export async function createReservation(memberId: string, dto: CreateReservationDto) {
   return prisma.$transaction(async (tx) => {
     const book = await tx.book.findUnique({
@@ -85,6 +89,10 @@ export async function createReservation(memberId: string, dto: CreateReservation
   });
 }
 
+/**
+ * Cancels a PENDING or READY reservation. If a copy was being held, atomically reassigns it
+ * to the next active PENDING reader in FIFO order or releases it back to AVAILABLE.
+ */
 export async function cancelReservation(
   memberId: string,
   reservationId: string,
@@ -139,6 +147,7 @@ export async function cancelReservation(
       if (nextReservation) {
         const holdDays = await SettingService.getNumber('RESERVE_HOLD_DAYS', tx);
         const expiresAt = new Date(now.getTime() + holdDays * 24 * 60 * 60 * 1000);
+        // Guard against concurrent claim of the same PENDING reservation.
         const assigned = await tx.reservation.updateMany({
           where: { id: nextReservation.id, status: 'PENDING' },
           data: {
@@ -191,6 +200,10 @@ export async function cancelReservation(
   return updatedReservation;
 }
 
+/**
+ * Lists paginated reservations and computes live FIFO `queuePosition` values for PENDING entries
+ * in a single batched query per page.
+ */
 export async function getAll(query: ReservationListQuery) {
   const where: Prisma.ReservationWhereInput = {
     ...(query.userId && { userId: query.userId }),
@@ -245,6 +258,9 @@ export async function getAll(query: ReservationListQuery) {
   return { items, total, page: query.page, limit: query.limit };
 }
 
+/**
+ * Lists paginated reservations belonging to the authenticated reader.
+ */
 export async function getMyReservations(
   memberId: string,
   query: Pick<ReservationListQuery, 'page' | 'limit'>,

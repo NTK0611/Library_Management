@@ -31,6 +31,10 @@ export type MyBorrowsQuery = {
   limit: number;
 };
 
+/**
+ * Creates a borrow record atomically after validating borrower status, role quota,
+ * unpaid fines, and copy availability (including active READY reservations).
+ */
 export async function createBorrow(librarianId: string, dto: CreateBorrowDto) {
   if (new Set(dto.copyIds).size !== dto.copyIds.length) {
     throw new AppError(400, ErrorCode.VALIDATION_ERROR, 'Duplicate copyIds in borrow request');
@@ -48,6 +52,7 @@ export async function createBorrow(librarianId: string, dto: CreateBorrowDto) {
     const maxBooks = await SettingService.getForRole(borrower.role, 'MAX_BOOKS', tx);
     const loanDays = await SettingService.getForRole(borrower.role, 'LOAN_DAYS', tx);
 
+    // Count both BORROWED and OVERDUE unreturned copies against the borrower's quota.
     const activeBorrows = await tx.borrowDetail.count({
       where: {
         borrowRecord: { borrowerId: dto.borrowerId },
@@ -90,6 +95,7 @@ export async function createBorrow(librarianId: string, dto: CreateBorrowDto) {
       }
       if (copy.availabilityStatus === AvailabilityStatus.AVAILABLE) continue;
 
+      // Allow borrowing a RESERVED copy only when it is actively held for this borrower.
       if (copy.availabilityStatus === AvailabilityStatus.RESERVED) {
         const reservation = await tx.reservation.findFirst({
           where: {
@@ -152,6 +158,11 @@ export async function createBorrow(librarianId: string, dto: CreateBorrowDto) {
   });
 }
 
+/**
+ * Processes one or more book copy returns, generates overdue/damage/lost fines,
+ * promotes the next FIFO reservation when a copy returns in GOOD condition,
+ * and dispatches ready-for-pickup emails after the transaction commits.
+ */
 export async function returnBorrow(librarianId: string, recordId: string, dto: ReturnBorrowDto) {
   const uniqueCopyIds = new Set(dto.details.map((item) => item.copyId));
   if (uniqueCopyIds.size !== dto.details.length) {
@@ -242,6 +253,7 @@ export async function returnBorrow(librarianId: string, recordId: string, dto: R
       }
 
       if (item.conditionStatus === 'GOOD') {
+        // Assign the returned copy to the oldest active PENDING reservation (FIFO) if one exists.
         const nextReservation = await tx.reservation.findFirst({
           where: {
             bookId: detail.copy.bookId,
@@ -310,6 +322,7 @@ export async function returnBorrow(librarianId: string, recordId: string, dto: R
     });
   });
 
+  // Send reservation-ready emails outside the DB transaction so SMTP latency/errors cannot roll back returns.
   for (const notification of readyNotifications) {
     try {
       await NotificationService.sendReservationReady(notification);
@@ -321,6 +334,10 @@ export async function returnBorrow(librarianId: string, recordId: string, dto: R
   return updatedRecord;
 }
 
+/**
+ * Extends the due date of an active borrow detail if the borrower owns it,
+ * is within the role's renewal limit, is not overdue, and no other reader is waiting in queue.
+ */
 export async function renewBorrow(memberId: string, detailId: string) {
   return prisma.$transaction(async (tx) => {
     const detail = await tx.borrowDetail.findUnique({
@@ -388,6 +405,9 @@ function borrowRecordWhere(query: BorrowListQuery): Prisma.BorrowRecordWhereInpu
   };
 }
 
+/**
+ * Lists paginated borrow records filtered by borrower, librarian, or detail status.
+ */
 export async function getAll(query: BorrowListQuery) {
   const where = borrowRecordWhere(query);
   const [items, total] = await prisma.$transaction([
@@ -403,6 +423,9 @@ export async function getAll(query: BorrowListQuery) {
   return { items, total, page: query.page, limit: query.limit };
 }
 
+/**
+ * Lists paginated borrow records belonging to the authenticated borrower.
+ */
 export async function getMyBorrows(memberId: string, query: MyBorrowsQuery) {
   return getAll({
     borrowerId: memberId,
@@ -412,6 +435,9 @@ export async function getMyBorrows(memberId: string, query: MyBorrowsQuery) {
   });
 }
 
+/**
+ * Returns all unreturned borrow details past their due date, enriched with computed overdue days.
+ */
 export async function getOverdue() {
   const now = new Date();
   const details = await prisma.borrowDetail.findMany({

@@ -87,8 +87,7 @@ async function extractRawRows(file: Express.Multer.File): Promise<Array<Record<s
   if (ext === '.xlsx') {
     const workbook = new ExcelJS.Workbook();
     try {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await workbook.xlsx.load(file.buffer as any);
+      await workbook.xlsx.load(file.buffer as unknown as Parameters<typeof workbook.xlsx.load>[0]);
     } catch {
       throw new AppError(400, ErrorCode.VALIDATION_ERROR, 'Unable to read Excel (.xlsx) file. Verify it is a valid workbook');
     }
@@ -124,6 +123,9 @@ async function extractRawRows(file: Express.Multer.File): Promise<Array<Record<s
 }
 
 export const ImportService = {
+  /**
+   * Generates a downloadable CSV or Excel (.xlsx) template populated with sample rows.
+   */
   async generateTemplate(format: 'csv' | 'xlsx'): Promise<{ buffer: Buffer; mimeType: string; filename: string }> {
     if (format === 'csv') {
       const escapeCsv = (value: unknown): string => {
@@ -160,6 +162,10 @@ export const ImportService = {
     };
   },
 
+  /**
+   * Parses, validates, and optionally persists a bulk book/copy import spreadsheet.
+   * When `options.dryRun` is true, returns row-level validation errors and a preview without writing to the database.
+   */
   async importBooks(
     file: Express.Multer.File,
     options: { dryRun: boolean; actorUserId: string; ipAddress?: string },

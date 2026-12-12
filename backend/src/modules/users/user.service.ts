@@ -72,6 +72,10 @@ export const UserService = {
     };
   },
 
+  /**
+   * Searches active STUDENT/LECTURER accounts by name, email, or code (capped at 10 results)
+   * for the librarian borrow-slip autocomplete field.
+   */
   async searchBorrowers(keyword: string) {
     const normalizedKeyword = keyword.trim().slice(0, 100);
     if (normalizedKeyword.length < 2) return [];
@@ -242,6 +246,9 @@ export const UserService = {
     });
   },
 
+  /**
+   * Updates a user's RBAC role while preventing a manager from demoting their own account.
+   */
   async updateRole(
     targetUserId: string,
     role: Role,
@@ -273,6 +280,10 @@ export const UserService = {
     });
   },
 
+  /**
+   * Soft-deletes and locks a user account after confirming they have no unreturned borrows,
+   * unpaid fines, or active reservations.
+   */
   async remove(targetUserId: string, actorUserId: string, ipAddress?: string) {
     if (targetUserId === actorUserId) {
       throw new AppError(400, ErrorCode.VALIDATION_ERROR, 'You cannot delete your own account');

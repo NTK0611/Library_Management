@@ -5,6 +5,10 @@ import { NotificationService } from '../modules/notifications/notification.servi
 import { SETTING_KEYS, SettingService } from '../modules/settings/setting.service';
 import { dateUtils, VN_TIMEZONE } from '../utils/date.util';
 
+/**
+ * Scans active borrow details and sends due-soon and overdue email reminders.
+ * Also transitions overdue `BORROWED` records to `OVERDUE` status before dispatching reminders.
+ */
 export async function runEmailReminderJob(): Promise<{
   dueSoonSent: number;
   overdueSent: number;
@@ -24,7 +28,7 @@ export async function runEmailReminderJob(): Promise<{
   let skipped = 0;
   let failed = 0;
 
-  // 1. Sách sắp đến hạn (now <= dueDate <= now + REMIND_BEFORE_DAYS)
+  // 1. Due-soon borrows (now <= dueDate <= now + REMIND_BEFORE_DAYS)
   const dueSoonDetails = await prisma.borrowDetail.findMany({
     where: {
       returnDate: null,
@@ -54,7 +58,7 @@ export async function runEmailReminderJob(): Promise<{
     else failed += 1;
   }
 
-  // 2. Sách đã quá hạn (returnDate == null && dueDate < now)
+  // 2. Overdue borrows (unreturned and past dueDate)
   const overdueDetails = await prisma.borrowDetail.findMany({
     where: {
       returnDate: null,
@@ -99,8 +103,10 @@ export async function runEmailReminderJob(): Promise<{
   return { dueSoonSent, overdueSent, skipped, failed };
 }
 
+/**
+ * Schedules the daily due-soon and overdue reminder job at 08:00 Asia/Ho_Chi_Minh time.
+ */
 export const scheduleEmailJob = () => {
-  // Chạy mỗi ngày lúc 08:00 giờ Việt Nam
   return cron.schedule(
     '0 8 * * *',
     async () => {

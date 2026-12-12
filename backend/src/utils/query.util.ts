@@ -37,6 +37,10 @@ export const optionalQueryBoolean = z.preprocess((value) => {
   return normalized;
 }, z.boolean().optional());
 
+/**
+ * Parses an optional date query parameter.
+ * Date-only strings (`YYYY-MM-DD`) are expanded to UTC start-of-day or end-of-day bounds.
+ */
 export const optionalQueryDate = (bound: 'start' | 'end' = 'start') =>
   z.preprocess((value) => {
     const normalized = emptyToUndefined(value);
@@ -51,6 +55,9 @@ export const optionalQueryDate = (bound: 'start' | 'end' = 'start') =>
     return new Date(trimmed);
   }, z.date().refine((d) => !Number.isNaN(d.getTime()), { message: 'Invalid date format' }).optional());
 
+/**
+ * Validates Express query parameters against a Zod schema and throws a 400 `AppError` on failure.
+ */
 export function parseQuery<T>(schema: z.ZodType<T>, query: unknown): T {
   const result = schema.safeParse(query);
   if (!result.success) {

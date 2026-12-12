@@ -49,6 +49,7 @@ export default function BarcodeScanner({ onScan }: BarcodeScannerProps) {
         }
         videoRef.current.srcObject = stream
         await videoRef.current.play()
+        // Poll the camera video stream every 250ms using the browser BarcodeDetector API until a code is decoded.
         const detector = new Detector({ formats: ['ean_13', 'ean_8', 'code_128', 'upc_a', 'upc_e', 'qr_code'] })
         const scanFrame = async () => {
           if (cancelled || !videoRef.current) return

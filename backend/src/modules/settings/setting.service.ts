@@ -51,6 +51,7 @@ type CacheEntry = {
 const settingCache = new Map<string, CacheEntry>();
 
 async function loadSetting(key: string, tx?: DbClient): Promise<LibrarySetting> {
+  // Bypass the in-memory TTL cache inside transactions to read consistent transactional state.
   if (!tx) {
     const cached = settingCache.get(key);
     if (cached && cached.expiresAt > Date.now()) {
@@ -127,6 +128,9 @@ function serializeAndValidateValue(
 }
 
 export const SettingService = {
+  /**
+   * Invalidates one cached setting key or clears the entire settings cache.
+   */
   clearCache(key?: string): void {
     if (key) {
       settingCache.delete(key);
@@ -136,8 +140,7 @@ export const SettingService = {
   },
 
   /**
-   * Chữ ký chuẩn dùng chung giữa Sỹ & Kiệt:
-   * SettingService.getNumber(key, tx)
+   * Reads a numeric library setting by key, optionally within an active Prisma transaction.
    */
   async getNumber(key: string, tx?: DbClient): Promise<number> {
     const record = await loadSetting(key, tx);
@@ -148,11 +151,17 @@ export const SettingService = {
     return parsed;
   },
 
+  /**
+   * Reads a string library setting by key.
+   */
   async getString(key: string, tx?: DbClient): Promise<string> {
     const record = await loadSetting(key, tx);
     return record.value;
   },
 
+  /**
+   * Reads a boolean library setting by key.
+   */
   async getBoolean(key: string, tx?: DbClient): Promise<boolean> {
     const record = await loadSetting(key, tx);
     if (record.value === 'true') return true;
@@ -160,6 +169,9 @@ export const SettingService = {
     throw new AppError(500, ErrorCode.INTERNAL_ERROR, `Library setting "${key}" is not a valid boolean`);
   },
 
+  /**
+   * Reads and parses a JSON library setting by key.
+   */
   async getJson<T = unknown>(key: string, tx?: DbClient): Promise<T> {
     const record = await loadSetting(key, tx);
     try {
@@ -170,9 +182,8 @@ export const SettingService = {
   },
 
   /**
-   * Chữ ký chuẩn dùng chung giữa Sỹ & Kiệt:
-   * SettingService.getForRole(role, name, tx)
-   * Ví dụ: SettingService.getForRole('STUDENT', 'MAX_BOOKS', tx) -> STUDENT_MAX_BOOKS
+   * Resolves a role-scoped numeric policy setting (e.g. `STUDENT_MAX_BOOKS`, `LECTURER_LOAN_DAYS`).
+   * Non-lecturer roles fall back to the `STUDENT_*` policy tier.
    */
   async getForRole(
     role: Role | string,
@@ -184,6 +195,9 @@ export const SettingService = {
     return SettingService.getNumber(key, tx);
   },
 
+  /**
+   * Lists all library settings sorted alphabetically by key.
+   */
   async listAll() {
     return prisma.librarySetting.findMany({
       orderBy: { key: 'asc' },
@@ -195,6 +209,9 @@ export const SettingService = {
     });
   },
 
+  /**
+   * Retrieves a single library setting by key, throwing 404 if not found.
+   */
   async getByKey(key: string) {
     const setting = await prisma.librarySetting.findUnique({
       where: { key },
@@ -208,6 +225,9 @@ export const SettingService = {
     return setting;
   },
 
+  /**
+   * Validates, updates, audits, and evicts cache for a library setting.
+   */
   async updateByKey(
     key: string,
     data: { value: SettingInputValue; description?: string },

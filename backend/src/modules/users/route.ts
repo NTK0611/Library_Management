@@ -15,16 +15,16 @@ export const usersRouter = Router();
 
 usersRouter.use(authMiddleware);
 
-// Hồ sơ cá nhân (mọi user đã đăng nhập)
+// Self-service profile endpoints (any authenticated user)
 usersRouter.get('/me', controller.getMyProfile);
 usersRouter.put('/me', validate(updateProfileSchema), controller.updateMyProfile);
 
-// Tra cứu người dùng (LIBRARIAN cần tìm bạn đọc khi lập phiếu mượn; MANAGER quản trị đầy đủ)
+// User lookup endpoints (LIBRARIAN searches borrowers when creating loans; MANAGER has full access)
 usersRouter.get('/', requireRole(ROLES.LIBRARIAN, ROLES.MANAGER), controller.listUsers);
 usersRouter.get('/borrowers/search', requireRole(ROLES.LIBRARIAN, ROLES.MANAGER), controller.searchBorrowers);
 usersRouter.get('/:id', requireRole(ROLES.LIBRARIAN, ROLES.MANAGER), controller.getUserById);
 
-// Quản trị người dùng (chỉ MANAGER)
+// Administrative user management endpoints (MANAGER only)
 usersRouter.post('/', requireRole(ROLES.MANAGER), validate(createUserSchema), controller.createUser);
 usersRouter.patch('/:id/status', requireRole(ROLES.MANAGER), validate(updateUserStatusSchema), controller.updateUserStatus);
 usersRouter.patch('/:id/role', requireRole(ROLES.MANAGER), validate(updateUserRoleSchema), controller.updateUserRole);

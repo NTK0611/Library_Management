@@ -24,7 +24,8 @@ type SendNotificationInput = {
 
 export const NotificationService = {
   /**
-   * Gửi email kèm chống gửi trùng dựa trên unique (type, refId, periodKey) trong notification_logs
+   * Sends an email notification at most once per `(type, refId, periodKey)` deduplication key
+   * persisted in `notification_logs`.
    */
   async sendOnce(input: SendNotificationInput): Promise<{ sent: boolean; skipped?: boolean; error?: string }> {
     const existing = await prisma.notificationLog.findUnique({

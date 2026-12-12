@@ -4,6 +4,10 @@ import { ErrorCode } from '../common/errors/error-code';
 import { verifyAccessToken, type TokenPayload } from '../config/jwt.config';
 import { findById } from '../modules/auth/auth.repository';
 
+/**
+ * Verifies the Bearer JWT access token, confirms the user account is still active and not
+ * soft-deleted in the database, and attaches the live user identity to `req.user`.
+ */
 export const authMiddleware = async (
   req: Request,
   _res: Response,

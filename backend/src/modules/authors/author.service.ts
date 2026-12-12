@@ -114,6 +114,9 @@ export const AuthorService = {
     });
   },
 
+  /**
+   * Soft-deletes an author. Rejects with 409 CONFLICT if active books are still linked to them.
+   */
   async remove(id: string, actorUserId: string, ipAddress?: string) {
     const existing = await prisma.author.findUnique({ where: { id } });
     if (!existing || existing.isDeleted) {
