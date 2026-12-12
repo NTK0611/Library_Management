@@ -61,10 +61,8 @@ Library_Management/
 
 ## Live Demo URL
 
-- **Frontend Web App:** *(Update with deployed Vercel / Netlify URL)*
-- **Backend API & Swagger:** *(Update with deployed Railway / Render URL, e.g. `https://<backend-host>/api-docs`)*
-
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for complete cloud deployment steps.
+- **Live Web App (Railway):** https://library-app-vn.up.railway.app/login
+- **Hosting Platform:** Deployed on Railway (PostgreSQL + Backend API + Frontend Web App). See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for deployment configuration details.
 
 ---
 
@@ -172,7 +170,7 @@ All seeded accounts share the default password: **`password123`**
 
 ---
 
-## How to Run Checks, Lint & Build
+## How to Run Tests, Checks & Build
 
 ```bash
 # Backend checks (TypeScript compile + Prisma client + ESLint)
@@ -197,12 +195,44 @@ API smoke & workflow testing can also be run by importing [docs/Library_Manageme
 
 ---
 
+## Screenshots of Main Features
+
+### 1. Authentication (Login)
+![Login Page](docs/screenshots/01-login.jpg)
+
+### 2. Reader – Book Catalog (Multi-Criteria Search, Filters & Sorting)
+![Book Catalog](docs/screenshots/02-book-catalog.png)
+
+### 3. Reader – My Reservations (FIFO Queue Tracking)
+![My Reservations](docs/screenshots/03-my-reservations.png)
+
+### 4. Librarian – Create Borrow Record (Borrower Search & USB/Camera Barcode Scanner)
+![Create Borrow Record](docs/screenshots/04-create-borrow.png)
+
+### 5. Librarian – Book Returns (Paginated Records & Condition Assessment)
+![Book Returns](docs/screenshots/05-book-returns.png)
+
+### 6. Manager – Book Management (CRUD, Cover Upload & Multi-Category/Author)
+![Book Management](docs/screenshots/06-book-management.png)
+
+### 7. Manager – User Management (Account Creation, Roles & Access Control)
+![User Management](docs/screenshots/07-user-management.png)
+
+### 8. Manager – Bulk Book Import (CSV/Excel Templates & Validation)
+![Bulk Book Import](docs/screenshots/08-import-books.png)
+
+### 9. Manager – Reports Dashboard (Real-Time Circulation & Fine Analytics)
+![Reports Dashboard](docs/screenshots/09-reports-dashboard.png)
+
+### 10. Manager – Audit Log (System-Wide Audit Trail)
+![Audit Log](docs/screenshots/10-audit-log.png)
+
+---
+
 ## Database Diagrams
 
 - **Conceptual ER Diagram:** [database/ER-diagram.png](database/ER-diagram.png)
 - **Relational Schema Diagram:** [database/relational-schema.png](database/relational-schema.png)
-
-*(Add application UI screenshots here once the final deployed build is captured.)*
 
 ---
 
